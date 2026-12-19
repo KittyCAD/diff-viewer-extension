@@ -33,6 +33,12 @@
             "run_at": "document_end"
         }
     ],
+    "web_accessible_resources": [
+        {
+            "resources": ["combined.html"],
+            "matches": ["https://github.com/*"]
+        }
+    ],
     "background": {
         "service_worker": "src/chrome/background.ts",
         "type": "module"

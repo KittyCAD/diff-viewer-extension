@@ -6,7 +6,6 @@ import { Viewer3D } from './Viewer3D'
 import { BufferGeometry, Sphere } from 'three'
 import { WireframeColors, WireframeModel } from './WireframeModel'
 import { useRef } from 'react'
-import CombinedWorker from './combined.worker?worker&inline'
 import { CombinedModel } from './CombinedModel'
 import { BeakerIcon } from '@primer/octicons-react'
 import { LegendBox, LegendLabel } from './Legend'
@@ -114,29 +113,34 @@ function Viewer3DCombined({
     const [parts, setParts] = useState<Float32Array[] | null>()
 
     useEffect(() => {
-        let worker: Worker
-        try {
-            worker = new CombinedWorker()
-        } catch {
-            setParts(null)
-            return
+        const frame = document.createElement('iframe')
+        frame.hidden = true
+        const url = new URL(chrome.runtime.getURL('combined.html'))
+        frame.src = url.href
+        const channel = new MessageChannel()
+        const cleanup = () => {
+            clearTimeout(timeout)
+            channel.port1.close()
+            frame.remove()
         }
         const finish = (result: Float32Array[] | null) => {
-            clearTimeout(timeout)
-            worker.terminate()
+            cleanup()
             setParts(result)
         }
         const timeout = setTimeout(() => finish(null), 30000)
-        worker.onerror = () => finish(null)
-        worker.onmessage = event => finish(event.data)
-        worker.postMessage([
-            beforeGeometry.attributes.position.array,
-            afterGeometry.attributes.position.array,
-        ])
-        return () => {
-            clearTimeout(timeout)
-            worker.terminate()
+        channel.port1.onmessage = event => finish(event.data)
+        frame.onload = () => {
+            frame.contentWindow?.postMessage(
+                [
+                    beforeGeometry.attributes.position.array,
+                    afterGeometry.attributes.position.array,
+                ],
+                url.origin,
+                [channel.port2]
+            )
         }
+        document.body.appendChild(frame)
+        return cleanup
     }, [beforeGeometry, afterGeometry])
 
     if (parts === null)
