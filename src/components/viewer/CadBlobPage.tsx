@@ -29,7 +29,6 @@ function CadBlobPortal({
     const [richBlob, setRichBlob] = useState<FileBlob>()
     const [richSelected, setRichSelected] = useState(true)
     const toolbarContainer = toggle?.parentElement
-    const blobContainer = section.parentElement
 
     useLayoutEffect(() => {
         element.classList.add('kittycad-injected-file')
@@ -40,17 +39,6 @@ function CadBlobPortal({
             if (toggle) toggle.style.display = display ?? ''
         }
     }, [element, toggle])
-
-    // Hide the whole section so GitHub can replace its loading indicator
-    // with an STL iframe after the navigation event without showing both.
-    useLayoutEffect(() => {
-        if (!richSelected) return
-        const display = section.style.display
-        section.style.display = 'none'
-        return () => {
-            section.style.display = display
-        }
-    }, [section, richSelected])
 
     useEffect(() => {
         ;(async () => {
@@ -95,28 +83,37 @@ function CadBlobPortal({
                     </SegmentedControl>,
                     toolbarContainer
                 )}
-            {blobContainer &&
-                createPortal(
-                    <Box
-                        sx={{
-                            display: richSelected ? 'block' : 'none',
-                            width: '100%',
-                        }}
-                    >
-                        {loading ? (
-                            <Loading />
-                        ) : (
-                            <>
-                                {richBlob ? (
-                                    <CadBlob blob={richBlob.blob} />
-                                ) : (
-                                    <ErrorMessage />
-                                )}
-                            </>
-                        )}
-                    </Box>,
-                    blobContainer
-                )}
+            {createPortal(
+                <Box
+                    className="kittycad-blob-preview"
+                    sx={{
+                        display: richSelected ? 'block' : 'none',
+                        width: '100%',
+                    }}
+                >
+                    {/* Keep the section's toolbar offset. GitHub may replace
+                        its loading indicator with a native iframe later. */}
+                    {richSelected && (
+                        <style>{`
+                        .kittycad-injected-file section[aria-labelledby*=file-name-id] > :not(.kittycad-blob-preview) {
+                            display: none !important;
+                        }
+                    `}</style>
+                    )}
+                    {loading ? (
+                        <Loading />
+                    ) : (
+                        <>
+                            {richBlob ? (
+                                <CadBlob blob={richBlob.blob} />
+                            ) : (
+                                <ErrorMessage />
+                            )}
+                        </>
+                    )}
+                </Box>,
+                section
+            )}
         </>
     )
 }

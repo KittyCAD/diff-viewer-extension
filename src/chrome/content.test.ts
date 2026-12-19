@@ -1,10 +1,14 @@
 import { act, screen } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('../components/viewer/CadDiffPage', () => ({}))
 vi.mock('../components/viewer/CadBlob', () => ({
     CadBlob: ({ blob }: { blob: string }) => blob,
 }))
+
+afterEach(() => {
+    vi.unstubAllGlobals()
+})
 
 it('tracks the selected file when GitHub reuses the file section', async () => {
     document.body.innerHTML = `
@@ -36,16 +40,17 @@ it('tracks the selected file when GitHub reuses the file section', async () => {
         '<li><button aria-pressed="true">Preview</button></li>'
     )
     await navigate('box.stl')
-    section.innerHTML = '<iframe></iframe>'
+    const frame = document.createElement('iframe')
+    section.appendChild(frame)
     expect(screen.queryByText('box.step')).toBeNull()
     expect(screen.getByText('box.stl')).toBeTruthy()
     expect(toggle.style.display).toBe('')
-    expect(section.style.display).toBe('none')
+    expect(getComputedStyle(frame).display).toBe('none')
 
     toggle.querySelector('button')!.setAttribute('aria-pressed', 'false')
     await navigate('box.stl?short_path=abc')
     expect(screen.queryByText('box.stl')).toBeNull()
-    expect(section.style.display).toBe('')
+    expect(getComputedStyle(frame).display).not.toBe('none')
 
     toggle.querySelector('button')!.setAttribute('aria-pressed', 'true')
     await navigate('box.stl')
@@ -53,7 +58,6 @@ it('tracks the selected file when GitHub reuses the file section', async () => {
     await navigate('README.md')
     expect(screen.queryByText('box.stl')).toBeNull()
     expect(document.querySelector('.kittycad-injected-file')).toBeNull()
-    expect(section.style.display).toBe('')
+    expect(getComputedStyle(frame).display).not.toBe('none')
     expect(toggle.style.display).toBe('')
-    vi.unstubAllGlobals()
 })

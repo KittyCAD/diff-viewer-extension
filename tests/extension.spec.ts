@@ -46,7 +46,7 @@ async function getBlobPreviewElement(page: Page, url: string) {
     await page.goto(url)
 
     // waiting for the canvas (that holds the diff) to show up
-    await page.waitForSelector('#repo-content-pjax-container canvas')
+    await page.waitForSelector('.kittycad-injected-file canvas')
 
     // screenshot the file diff with its toolbar
     const element = await page.waitForSelector('.kittycad-injected-file')
