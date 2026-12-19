@@ -1,9 +1,11 @@
 import 'jest-canvas-mock'
-import { BoxGeometry } from 'three'
+import { GLTFExporter } from 'three-stdlib'
+import { describe, it, expect } from 'vitest'
+import { BoxGeometry, Group, Mesh } from 'three'
 import { getCommonSphere, loadGeometry } from './three'
 
 describe('Function loadGeometry', () => {
-    it('loads a three geometry from a 10x10mm box', () => {
+    it('loads a three geometry from a 10x10mm box', async () => {
         const box_10 = Buffer.from(
             `
 v 0.000000 0.000000 0.000000
@@ -40,7 +42,7 @@ f 6//11 3//11 4//11
 f 6//12 8//12 3//12
 `
         ).toString('base64')
-        const geometry = loadGeometry(box_10)
+        const geometry = await loadGeometry(box_10)
         expect(geometry?.attributes.position.count).toEqual(6 * 2 * 3)
         expect(geometry?.attributes.normal.count).toEqual(6 * 2 * 3)
         expect(geometry?.boundingSphere?.center.x).toEqual(5)
@@ -50,8 +52,37 @@ f 6//12 8//12 3//12
         expect(geometry?.boundingSphere?.radius).toBeCloseTo(diagonal / 2)
     })
 
-    it('fails with an empty or invalid input', () => {
-        expect(loadGeometry('invalid')).toBeUndefined()
+    it('flattens indexed GLB instances in Z-up millimetres for Combined', async () => {
+        const box = new Mesh(new BoxGeometry(0.01, 0.02, 0.03))
+        const copy = box.clone()
+        copy.position.set(0.04, 0.01, 0.02)
+        copy.scale.x = -1
+        const data = await new GLTFExporter().parseAsync(
+            new Group().add(box, copy),
+            { binary: true }
+        )
+        const geometry = await loadGeometry(
+            Buffer.from(data as ArrayBuffer).toString('base64')
+        )
+        expect(geometry.index).toBeNull()
+        expect(geometry.attributes.position.count).toBe(72)
+        expect(geometry.boundingSphere?.center.toArray()).toEqual([20, -10, 5])
+    })
+
+    it('blocks external glTF buffers', async () => {
+        const data = await new GLTFExporter().parseAsync(
+            new Mesh(new BoxGeometry())
+        )
+        const gltf = data as { buffers: { uri: string }[] }
+        gltf.buffers[0].uri = 'https://example.invalid/mesh.bin'
+        const file = Buffer.from(JSON.stringify(gltf)).toString('base64')
+        await expect(loadGeometry(file)).rejects.toThrow(
+            'External glTF resource'
+        )
+    })
+
+    it('fails with an empty or invalid input', async () => {
+        await expect(loadGeometry('invalid')).rejects.toThrow()
     })
 })
 

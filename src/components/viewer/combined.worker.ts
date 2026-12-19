@@ -2,7 +2,7 @@ import { geom3 } from '@jscad/modeling/src/geometries'
 import { intersect, subtract } from '@jscad/modeling/src/operations/booleans'
 import type { Vec3 } from '@jscad/modeling/src/maths/types'
 
-// OBJLoader returns unindexed triangles. Keep the original buffers for 2-up.
+// Keep the original buffers for 2-up.
 function solid(positions: Float32Array) {
     const vertex = (i: number): Vec3 => [
         positions[i],

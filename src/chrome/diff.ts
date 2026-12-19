@@ -1,10 +1,7 @@
 import { Octokit } from '@octokit/rest'
 import { api_calls, Client, file } from '@kittycad/lib'
 import { ContentFile, DiffEntry, FileBlob, FileDiff } from './types'
-import {
-    FileExportFormat_type,
-    FileImportFormat_type,
-} from '@kittycad/lib/dist/types/src/models'
+import { FileImportFormat_type } from '@kittycad/lib/dist/types/src/models'
 import { Buffer } from 'buffer'
 
 export const extensionToSrcFormat: {
@@ -13,6 +10,7 @@ export const extensionToSrcFormat: {
     // expected one of `fbx`, `gltf`, `obj`, `ply`, `sldprt`, `step`, `stl`
     fbx: 'fbx',
     gltf: 'gltf',
+    glb: 'gltf',
     obj: 'obj',
     ply: 'ply',
     sldprt: 'sldprt',
@@ -57,26 +55,18 @@ export async function downloadFile(
     return await response.blob()
 }
 
-async function convert(
-    client: Client,
-    blob: Blob,
-    extension: string,
-    outputFormat = 'obj'
-) {
+async function convert(client: Client, blob: Blob, extension: string) {
     const body = await blob.arrayBuffer()
-    if (extension === outputFormat) {
-        console.log(
-            'Skipping conversion, as extension is equal to outputFormat'
-        )
+    const src_format = extensionToSrcFormat[extension]
+    if (src_format === 'obj' || src_format === 'gltf') {
         return Buffer.from(body).toString('base64')
     }
     const response = await file.create_file_conversion({
         client,
         body,
-        src_format: extensionToSrcFormat[extension],
-        output_format: outputFormat as FileExportFormat_type,
+        src_format,
+        output_format: 'glb',
     })
-    const key = `source.${outputFormat}`
     if ('error_code' in response) throw response
     const { id } = response
     let { status, outputs } = response
@@ -97,7 +87,9 @@ async function convert(
             outputs = response.outputs
         }
     }
-    return outputs[key]
+    if (status !== 'completed' || !outputs?.['source.glb'])
+        throw Error('Missing GLB preview')
+    return outputs['source.glb']
 }
 
 export async function getFileDiff(
