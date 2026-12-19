@@ -39,6 +39,15 @@ jobs:
                   yarn playwright install chromium --with-deps
                   yarn playwright test --retries 1
 
+            - name: Upload failed screenshot comparisons
+              if: failure()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: playwright-screenshots
+                  path: test-results/extension-*/*.png
+                  if-no-files-found: ignore
+                  retention-days: 7
+
             - name: Create release zip
               run: |
                   cd build

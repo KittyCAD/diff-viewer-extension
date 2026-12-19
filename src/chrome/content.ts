@@ -37,32 +37,40 @@ async function injectDiff(
     root.render(cadDiffPage)
 }
 
-async function injectBlob(
-    owner: string,
-    repo: string,
-    sha: string,
-    filename: string,
-    document: Document
-) {
-    const childWithProperClass = document.querySelector<HTMLElement>(
-        '.react-blob-view-header-sticky'
-    )
-    let element = childWithProperClass?.parentElement
-    if (!element) {
-        throw Error("Couldn't find blob html element to inject")
+let blobObserver: MutationObserver | undefined
+
+function syncBlob() {
+    blobObserver?.disconnect()
+    const { origin, pathname } = window.location
+    const params = getGithubBlobUrlParams(origin + pathname)
+    if (!params || !isFilenameSupported(params.filename)) {
+        if (blobObserver) root.render(null)
+        blobObserver = undefined
+        return
     }
 
-    element.classList.add('kittycad-injected-file')
-    const colorMode = getGithubColorMode(document)
-    const cadBlobPage = React.createElement(CadBlobPage, {
-        element,
-        owner,
-        repo,
-        sha,
-        filename,
-        colorMode,
-    })
-    root.render(cadBlobPage)
+    // GitHub can replace the server-rendered file after soft-nav:react-done.
+    // Reattach the same model only when its container has been detached.
+    let element: HTMLElement | null | undefined
+    const attach = () => {
+        if (element?.isConnected) return
+        element = document.querySelector<HTMLElement>(
+            '.react-blob-view-header-sticky'
+        )?.parentElement
+        if (!element) return
+
+        root.render(
+            React.createElement(CadBlobPage, {
+                key: pathname,
+                ...params,
+                element,
+                colorMode: getGithubColorMode(document),
+            })
+        )
+    }
+    blobObserver = new MutationObserver(attach)
+    blobObserver.observe(document.body, { childList: true, subtree: true })
+    attach()
 }
 
 async function injectPullDiff(
@@ -107,6 +115,7 @@ async function injectCommitDiff(
 }
 
 async function run() {
+    syncBlob()
     const url = window.location.href
     const pullParams = getGithubPullUrlParams(url)
     if (pullParams) {
@@ -131,16 +140,6 @@ async function run() {
         // TODO: understand if more things are needed here for this special case
         await injectCommitDiff(owner, repo, sha, window.document)
         return
-    }
-
-    const blobParams = getGithubBlobUrlParams(url)
-    if (blobParams) {
-        const { owner, repo, sha, filename } = blobParams
-        if (isFilenameSupported(filename)) {
-            console.log('Found supported blob: ', owner, repo, sha, filename)
-            await injectBlob(owner, repo, sha, filename, window.document)
-            return
-        }
     }
 }
 
@@ -170,3 +169,6 @@ gitHubInjection(() => {
     run()
     waitForLateDiffNodes(() => run())
 })
+
+// Sidebar clicks and history traversal can finish without PJAX or Turbo.
+document.addEventListener('soft-nav:react-done', syncBlob)

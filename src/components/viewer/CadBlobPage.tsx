@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useState } from 'react'
 import '@react-three/fiber'
 import { Box, SegmentedControl, ThemeProvider } from '@primer/react'
 import { FileBlob, MessageIds } from '../../chrome/types'
@@ -10,12 +10,16 @@ import { ErrorMessage } from './ErrorMessage'
 
 function CadBlobPortal({
     element,
+    section,
+    toggle,
     owner,
     repo,
     sha,
     filename,
 }: {
     element: HTMLElement
+    section: HTMLElement
+    toggle?: HTMLElement
     owner: string
     repo: string
     sha: string
@@ -24,46 +28,17 @@ function CadBlobPortal({
     const [loading, setLoading] = useState(true)
     const [richBlob, setRichBlob] = useState<FileBlob>()
     const [richSelected, setRichSelected] = useState(true)
-    const [toolbarContainer, setToolbarContainer] = useState<HTMLElement>()
-    const [blobContainer, setBlobContainer] = useState<HTMLElement>()
-    const [sourceElements, setSourceElements] = useState<HTMLElement[]>([])
+    const toolbarContainer = toggle?.parentElement
 
-    useEffect(() => {
-        const existingToggle = element.querySelector<HTMLElement>(
-            'ul[class*=SegmentedControl]'
-        )
-        const toolbar = existingToggle?.parentElement
-        let blob: HTMLElement | undefined | null =
-            element.querySelector<HTMLElement>(
-                'section[aria-labelledby*=file-name-id]'
-            )
-        const isPreviewAlreadyEnabled =
-            existingToggle && existingToggle.childElementCount > 2 // Preview, Code, Blame
-        if (isPreviewAlreadyEnabled) {
-            const existingPreview = element.querySelector<HTMLElement>('iframe')
-            blob = existingPreview?.parentElement
-            if (blob && blob.parentElement) {
-                setBlobContainer(blob.parentElement)
-                blob.style.display = 'none'
-            }
-            // No toolbar, no sourceElements. Only a replacement of the existing (STL) preview
-            return
+    useLayoutEffect(() => {
+        element.classList.add('kittycad-injected-file')
+        const display = toggle?.style.display
+        if (toggle) toggle.style.display = 'none'
+        return () => {
+            element.classList.remove('kittycad-injected-file')
+            if (toggle) toggle.style.display = display ?? ''
         }
-
-        if (toolbar != null) {
-            setToolbarContainer(toolbar)
-            if (existingToggle) {
-                existingToggle.style.display = 'none'
-            }
-        }
-
-        if (blob != null) {
-            setBlobContainer(blob)
-            const sourceElements = Array.from(blob.children) as HTMLElement[]
-            sourceElements.map(n => (n.style.display = 'none'))
-            setSourceElements(sourceElements)
-        }
-    }, [element])
+    }, [element, toggle])
 
     useEffect(() => {
         ;(async () => {
@@ -89,14 +64,10 @@ function CadBlobPortal({
                     <SegmentedControl
                         sx={{ mr: 0, order: -1 }} // prepend in flex
                         aria-label="File view"
+                        data-kittycad-toggle=""
                         onChange={(index: number) => {
                             if (index < 2) {
                                 setRichSelected(index === 0)
-                                sourceElements.map(
-                                    n =>
-                                        (n.style.display =
-                                            index === 0 ? 'none' : 'block')
-                                )
                                 return
                             }
                             window.location.href = `https://github.com/${owner}/${repo}/blame/${sha}/${filename}`
@@ -112,28 +83,37 @@ function CadBlobPortal({
                     </SegmentedControl>,
                     toolbarContainer
                 )}
-            {blobContainer &&
-                createPortal(
-                    <Box
-                        sx={{
-                            display: richSelected ? 'block' : 'none',
-                            width: '100%',
-                        }}
-                    >
-                        {loading ? (
-                            <Loading />
-                        ) : (
-                            <>
-                                {richBlob ? (
-                                    <CadBlob blob={richBlob.blob} />
-                                ) : (
-                                    <ErrorMessage />
-                                )}
-                            </>
-                        )}
-                    </Box>,
-                    blobContainer
-                )}
+            {createPortal(
+                <Box
+                    className="kittycad-blob-preview"
+                    sx={{
+                        display: richSelected ? 'block' : 'none',
+                        width: '100%',
+                    }}
+                >
+                    {/* Keep the section's toolbar offset. GitHub may replace
+                        its loading indicator with a native iframe later. */}
+                    {richSelected && (
+                        <style>{`
+                        .kittycad-injected-file section[aria-labelledby*=file-name-id] > :not(.kittycad-blob-preview) {
+                            display: none !important;
+                        }
+                    `}</style>
+                    )}
+                    {loading ? (
+                        <Loading />
+                    ) : (
+                        <>
+                            {richBlob ? (
+                                <CadBlob blob={richBlob.blob} />
+                            ) : (
+                                <ErrorMessage />
+                            )}
+                        </>
+                    )}
+                </Box>,
+                section
+            )}
         </>
     )
 }
@@ -154,11 +134,30 @@ export function CadBlobPage({
     sha,
     filename,
     colorMode,
-}: CadBlobPageProps): React.ReactElement {
+}: CadBlobPageProps): React.ReactElement | null {
+    const section = element.querySelector<HTMLElement>(
+        'section[aria-labelledby*=file-name-id]'
+    )
+    const toggle = element.querySelector<HTMLElement>(
+        'ul[class*=SegmentedControl]:not([data-kittycad-toggle])'
+    )
+    if (!section || !toggle) return null
+
+    // Keep GitHub's own Preview / Code / Blame controls when available.
+    const nativePreview = toggle.childElementCount > 2
+    if (
+        nativePreview &&
+        !toggle.querySelector('li:first-child button[aria-pressed="true"]')
+    ) {
+        return null
+    }
+
     return (
         <ThemeProvider colorMode={colorMode}>
             <CadBlobPortal
                 element={element}
+                section={section}
+                toggle={nativePreview ? undefined : toggle}
                 owner={owner}
                 repo={repo}
                 sha={sha}
