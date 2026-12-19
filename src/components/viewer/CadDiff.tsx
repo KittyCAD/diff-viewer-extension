@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import '@react-three/fiber'
 import { Box, useTheme, TabNav, Octicon } from '@primer/react'
-import { FileDiff } from '../../chrome/types'
+import { FileDiff, MessageIds } from '../../chrome/types'
+import { decodeMesh, encodeMesh } from '../../chrome/mesh'
 import { Viewer3D } from './Viewer3D'
 import { BufferGeometry, Sphere } from 'three'
 import { WireframeColors, WireframeModel } from './WireframeModel'
@@ -113,43 +114,35 @@ function Viewer3DCombined({
     const [parts, setParts] = useState<Float32Array[] | null>()
 
     useEffect(() => {
-        const frame = document.createElement('iframe')
-        frame.hidden = true
-        const url = new URL(chrome.runtime.getURL('combined.html'))
-        frame.src = url.href
-        const channel = new MessageChannel()
+        let port: chrome.runtime.Port | undefined
+        let cancelled = false
         const cleanup = () => {
+            cancelled = true
             clearTimeout(timeout)
-            window.removeEventListener('message', onReady)
-            channel.port1.close()
-            frame.remove()
+            port?.disconnect()
         }
-        const finish = (result: Float32Array[] | null) => {
+        const finish = (parts: Float32Array[] | null) => {
+            if (cancelled) return
             cleanup()
-            setParts(result)
+            setParts(parts)
         }
         const timeout = setTimeout(() => finish(null), 30000)
-        channel.port1.onmessage = event => finish(event.data)
-        // The initial about:blank load can fire before the extension frame is ready.
-        function onReady(event: MessageEvent) {
-            if (
-                event.source !== frame.contentWindow ||
-                event.origin !== url.origin ||
-                event.data !== 'zoo-combined-ready'
+        async function start() {
+            const id = MessageIds.PrepareCombined
+            const response = await chrome.runtime.sendMessage({ id })
+            if (cancelled) return
+            if (response?.error) return finish(null)
+            port = chrome.runtime.connect({ name: id })
+            port.onDisconnect.addListener(() => finish(null))
+            port.onMessage.addListener((data: string[]) =>
+                finish(data.map(decodeMesh))
             )
-                return
-            window.removeEventListener('message', onReady)
-            frame.contentWindow?.postMessage(
-                [
-                    beforeGeometry.attributes.position.array,
-                    afterGeometry.attributes.position.array,
-                ],
-                url.origin,
-                [channel.port2]
-            )
+            port.postMessage([
+                encodeMesh(beforeGeometry.attributes.position.array),
+                encodeMesh(afterGeometry.attributes.position.array),
+            ])
         }
-        window.addEventListener('message', onReady)
-        document.body.appendChild(frame)
+        start().catch(() => finish(null))
         return cleanup
     }, [beforeGeometry, afterGeometry])
 

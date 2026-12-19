@@ -30,6 +30,7 @@ export enum MessageIds {
     SaveGithubToken = 'SaveGitHubToken',
     SaveKittycadToken = 'SaveKittyCadToken',
     GetKittycadUser = 'GetKittyCadUser',
+    PrepareCombined = 'PrepareCombined',
     GetFileDiff = 'GetFileDiff',
     GetFileBlob = 'GetFileBlob',
     GetGithubPull = 'GetGithubPull',
@@ -72,6 +73,7 @@ export type MessageError = {
 }
 
 export type Message =
+    | { id: MessageIds.PrepareCombined }
     | { id: MessageIds.GetGithubUser | MessageIds.GetKittycadUser }
     | {
           id: MessageIds.SaveGithubToken | MessageIds.SaveKittycadToken

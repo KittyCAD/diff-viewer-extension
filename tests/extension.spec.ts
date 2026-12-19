@@ -96,13 +96,34 @@ test('pull request diff with a modified .step file', async ({
     page,
     authorizedBackground,
 }) => {
+    // Combined must start even if the page drops extension frame messages.
+    await page.addInitScript(() => {
+        window.addEventListener(
+            'message',
+            event => {
+                if (event.origin.startsWith('chrome-extension://'))
+                    event.stopImmediatePropagation()
+            },
+            true
+        )
+    })
     const url = 'https://github.com/KittyCAD/diff-samples/pull/2/files'
     const element = await getFirstDiffElement(page, url, 'step')
     const screenshot = await element.screenshot()
     expect(screenshot).toMatchSnapshot()
 
-    await enableCombined(page, element)
     const step = page.locator('.js-file[data-file-type=".step"]')
+    const obj = page.locator('.js-file[data-file-type=".obj"]')
+    // Start both comparisons together, then cancel and restart only STEP.
+    const combined = step.or(obj).locator('.kittycad-combined-button')
+    await expect(combined).toHaveCount(2)
+    await combined.evaluateAll(buttons => {
+        for (const button of buttons) (button as HTMLElement).click()
+    })
+    await step.getByText('2-up', { exact: true }).click()
+    await expect(step.locator('canvas')).toHaveCount(2)
+    await enableCombined(page, element)
+    await expect(obj.getByText('Unchanged')).toBeVisible()
     await step.getByText('2-up', { exact: true }).click()
     await expect(step.locator('canvas')).toHaveCount(2)
 })

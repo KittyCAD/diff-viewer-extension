@@ -13,7 +13,8 @@
         "128": "logo192.png"
     },
     "permissions": [
-        "storage"
+        "storage",
+        "offscreen"
     ],
     "host_permissions": [
         "https://github.com/",
@@ -31,12 +32,6 @@
             ],
             "all_frames": false,
             "run_at": "document_end"
-        }
-    ],
-    "web_accessible_resources": [
-        {
-            "resources": ["combined.html"],
-            "matches": ["https://github.com/*"]
         }
     ],
     "background": {

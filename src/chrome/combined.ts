@@ -1,25 +1,26 @@
-// GitHub's worker-src policy doesn't allow a worker in the content script.
-// Keep the computation and its lifetime inside this extension frame.
-window.onmessage = event => {
-    const [port] = event.ports
-    if (
-        event.origin !== 'https://github.com' ||
-        event.source !== parent ||
-        !port
-    )
-        return
-    window.onmessage = null
+import { decodeMesh, encodeMesh } from './mesh'
+import { MessageIds } from './types'
+
+// A port belongs to one comparison. Leaving Combined cancels only its worker.
+chrome.runtime.onConnect.addListener(port => {
+    if (port.name !== MessageIds.PrepareCombined) return
     const worker = new Worker(
         new URL('../components/viewer/combined.worker.ts', import.meta.url),
         { type: 'module' }
     )
-    worker.onerror = () => port.postMessage(null)
-    worker.onmessage = ({ data }: MessageEvent<Float32Array[]>) => {
-        port.postMessage(
-            data,
-            data.map(part => part.buffer)
-        )
+    port.onDisconnect.addListener(() => worker.terminate())
+    worker.onerror = () => {
+        worker.terminate()
+        port.disconnect()
     }
-    worker.postMessage(event.data)
-}
-parent.postMessage('zoo-combined-ready', 'https://github.com')
+    worker.onmessage = ({ data }: MessageEvent<Float32Array[]>) => {
+        port.postMessage(data.map(encodeMesh))
+    }
+    port.onMessage.addListener((meshes: string[]) => {
+        const positions = meshes.map(decodeMesh)
+        worker.postMessage(
+            positions,
+            positions.map(mesh => mesh.buffer)
+        )
+    })
+})

@@ -9,10 +9,32 @@ import {
 } from './storage'
 import { getFileBlob, getFileDiff } from './diff'
 
+// Multiple files can enter Combined while the single offscreen document loads.
+// Share the entire check-and-create operation until its scripts are ready.
+let preparing: Promise<void> | undefined
+
+async function prepareCombined() {
+    const contexts = await chrome.runtime.getContexts({
+        contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
+    })
+    if (!contexts.length) {
+        await chrome.offscreen.createDocument({
+            url: 'combined.html',
+            reasons: [chrome.offscreen.Reason.WORKERS],
+            justification:
+                'Run cancellable CAD comparisons outside the GitHub page',
+        })
+    }
+}
+
 // Chrome can start a fresh worker for any message, including the first preview
 // after idle. Resolve credentials as part of that request.
 async function handleMessage(message: Message): Promise<MessageResponse> {
     switch (message.id) {
+        case MessageIds.PrepareCombined:
+            return (preparing ??= prepareCombined().finally(() => {
+                preparing = undefined
+            }))
         case MessageIds.SaveGithubToken:
             return setStorageGithubToken(message.data.token)
         case MessageIds.SaveKittycadToken:
