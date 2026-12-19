@@ -4,7 +4,15 @@ import { test, expect } from './fixtures'
 test('popup page', async ({ page, extensionId }) => {
     await page.goto(`chrome-extension://${extensionId}/index.html`)
     await expect(page.locator('body')).toContainText('Enter a GitHub token')
-    await expect(page.locator('body')).toContainText('Enter a KittyCAD token')
+    await expect(page.locator('body')).toContainText('Enter a Zoo token')
+    const link = page.getByRole('link', {
+        name: 'Create a token in your Zoo account',
+    })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute(
+        'href',
+        'https://zoo.dev/account/developer'
+    )
 })
 
 test('authorized popup page', async ({

@@ -48,25 +48,6 @@ function GithubHelper() {
     )
 }
 
-function KittycadHelper() {
-    return (
-        <BaseHelper>
-            <li>
-                Open{' '}
-                <Link
-                    href="https://kittycad.io/account/api-tokens"
-                    target="_blank"
-                >
-                    this link
-                </Link>
-            </li>
-            <li>Click on 'Generate an API token'</li>
-            <li>Copy the provided token</li>
-            <li>Paste it in the input above</li>
-        </BaseHelper>
-    )
-}
-
 export function Settings() {
     const [githubUser, setGithubUser] = useState<User>()
     const [kittycadUser, setKittycadUser] = useState<KittycadUser>()
@@ -183,7 +164,7 @@ export function Settings() {
                                 />
                             ) : (
                                 <TokenForm
-                                    service="KittyCAD"
+                                    service="Zoo"
                                     loading={kittycadLoading}
                                     onToken={async (token: string) => {
                                         await onToken(
@@ -193,7 +174,15 @@ export function Settings() {
                                         await fetchKittycadUser()
                                     }}
                                 >
-                                    <KittycadHelper />
+                                    <FormControl.Caption>
+                                        <Link
+                                            href="https://zoo.dev/account/developer"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                        >
+                                            Create a token in your Zoo account
+                                        </Link>
+                                    </FormControl.Caption>
                                 </TokenForm>
                             )}
                         </Box>
