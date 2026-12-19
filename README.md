@@ -1,68 +1,63 @@
-> [!IMPORTANT]  
-> The extension in its current form has been temporarily unpublished from the store. A rewrite leveraging more modern Zoo APIs and integrating properly with Github's new UI is needed before it can be published again. The work for this will be tracked at https://github.com/KittyCAD/diff-viewer-extension/issues/743. Sorry for any inconvenience!
+# Zoo Diff Viewer
 
-![Zoo](/public/logo192.png)
+Review CAD changes directly on GitHub. Open a model in a repository, inspect a commit, or compare revisions in a pull request’s **Files changed** tab. The extension supports both the new and classic GitHub diff layouts.
 
-## Zoo Diff Viewer Extension
+## Install in Chrome
 
-View changes to your models directly within GitHub with our extension for all Chrome, Edge, and Chromium-powered browsers. Use the industry-standard version control platform, supercharged with a rich CAD visualizer. Open-source and powered by the KittyCAD API.
+1. Open [GitHub Releases](https://github.com/KittyCAD/diff-viewer-extension/releases/latest) and download the `zoo-diff-viewer-extension_*.zip` asset. The source archives do not contain a built extension.
+2. Extract the ZIP to a folder you can keep on your computer.
+3. Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the folder containing `manifest.json`.
 
-### Review model changes visually
+For an unpacked update, replace the files in that folder, click **Reload** on the extension card, and refresh GitHub.
 
-Upload your models to GitHub and make safe, incremental changes to them with a full version history. And with our extension, you can now visually review your model with clear indications of what has changed between versions. Our extension overrides some of the GitHub interface to provide you with a full 3D view of your files, and two review modes:
+## Connect GitHub and Zoo
 
-- 2-up view: For when you just need to see the before and after state of the model; and
-![2-up view](/public/diff-viewer-2-up.jpg)
+Open **Zoo Diff Viewer** from Chrome’s Extensions menu. Save each token separately.
 
-- Combined view (experimental): See the additions, deletions, and unchanged portions of your model in one 3D viewer.
+- **GitHub** — Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for the repositories you want to review. Give it read access to [Contents](https://docs.github.com/en/rest/repos/contents#get-repository-content) and [Pull requests](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files).
+- **Zoo** — Create an API token in [Zoo Developer Settings](https://zoo.dev/account/developer).
 
-![Combined view](/public/diff-viewer-combined.jpg)
+Chrome stores the tokens in the extension’s local storage. When a preview loads, the extension downloads the model from GitHub. It reads OBJ files locally and sends other supported models to the Zoo API for conversion. This also applies to private repositories. Only enable access for models you can share with Zoo.
 
-## Try it now
+## Compare models
 
-Live on the [Google Chrome Store](https://chrome.google.com/webstore/detail/kittycad-diff-viewer/gccpihmphokfjpohkmkbimnhhnlpmegp).
+Try the [sample pull request](https://github.com/KittyCAD/diff-samples/pull/2/files). Scroll to a changed STEP, OBJ, or STL file. Use the package and code icons to switch between the 3D preview and GitHub’s source diff.
 
-## Running a development build
+### 2-up
 
-The project uses Vite, with Node 18, yarn 3 as package manager and TypeScript.
+Compare the previous revision on the left with the new revision on the right. Rotate or zoom each model independently. Select **Recenter** to reset both views.
 
-From the project directory:
+![Two revisions of a model shown side by side](public/diff-viewer-2-up.jpg)
 
-### `yarn install`
+### Combined (experimental)
 
-Installs all the dependencies needed to build and test the project.
+Select **Combined** to see both revisions in one view. Toggle **Additions**, **Deletions**, and **Unchanged** to isolate changes.
 
-### `yarn build`
+![Combined view highlighting added and removed geometry](public/diff-viewer-combined.jpg)
 
-Builds the extension for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Combined compares meshes in a background worker. Complex models can time out or show artifacts. Switch back to **2-up** to cancel the comparison. For assemblies, the preview may show only the first mesh. Check the complete model in your CAD tool.
 
-The generated `build` directory may then be added to Chrome with the **Load unpacked** button at [chrome://extensions](). This needs to be done everytime there's a change.
+The extension recognizes `.step`, `.stp`, `.obj`, `.stl`, `.sldprt`, `.fbx`, `.gltf`, and `.ply`.
 
-### `yarn start`
+## Develop locally
 
-Runs the extension in the development mode.
+Use the Node version in `.nvmrc` and the repository’s pinned Yarn 3 release.
 
-The generated `build` directory may then be added to Chrome with the **Load unpacked** button at [chrome://extensions](). Background/content scripts and React views should reload as changes are made.
+```sh
+yarn install --immutable
+yarn build
+```
 
-### `yarn test`
-
-Launches the unit tests runner in the interactive watch mode.
-
-### `yarn e2e`
-
-Builds the extension and runs end-to-end tests through an automated Chromium instance.
+Load the `build` directory as an unpacked extension. Use `yarn start` for development, `yarn test --run` for unit tests, and `yarn e2e` to build and run the Chromium tests. Authenticated tests read `GITHUB_TOKEN` and `KITTYCAD_TOKEN` (the Zoo API token) from the environment.
 
 ## Release a new version
 
-1. Bump the versions in the source code by creating a new PR, committing the changes from
+1. Start from an up-to-date `main` on a new branch. Replace `x.y.z` with the next semantic version, without the `v` prefix.
 
-```bash
-VERSION=x.y.z npm run bump
-```
+   ```sh
+   VERSION=x.y.z npm run bump
+   ```
 
-2. Merge the PR
-
-3. Create a new release and tag pointing to the bump version commit using semantic versioning `v{x}.{y}.{z}`
-
-A new Action should run, uploading artifacts to the release itself and to the Chrome Web Store at https://chrome.google.com/webstore/detail/kittycad-diff-viewer/gccpihmphokfjpohkmkbimnhhnlpmegp
+2. Commit the changes to `package.json` and `manifest.json` in a pull request. Confirm both versions match, wait for CI, and merge the PR.
+3. Create and publish a GitHub release with both the tag and release title set to `vx.y.z`. Target the merged version bump commit.
+4. Check the [release workflow](.github/workflows/ci.yml). It builds and tests the extension, attaches the ZIP to the GitHub release, and submits it to the [Chrome Web Store](https://chromewebstore.google.com/detail/kittycad-diff-viewer/gccpihmphokfjpohkmkbimnhhnlpmegp). Verify the store listing separately before announcing availability.
