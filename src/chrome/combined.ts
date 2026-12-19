@@ -22,3 +22,4 @@ window.onmessage = event => {
     }
     worker.postMessage(event.data)
 }
+parent.postMessage('zoo-combined-ready', 'https://github.com')

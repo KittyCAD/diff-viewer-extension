@@ -120,6 +120,7 @@ function Viewer3DCombined({
         const channel = new MessageChannel()
         const cleanup = () => {
             clearTimeout(timeout)
+            window.removeEventListener('message', onReady)
             channel.port1.close()
             frame.remove()
         }
@@ -129,7 +130,15 @@ function Viewer3DCombined({
         }
         const timeout = setTimeout(() => finish(null), 30000)
         channel.port1.onmessage = event => finish(event.data)
-        frame.onload = () => {
+        // The initial about:blank load can fire before the extension frame is ready.
+        function onReady(event: MessageEvent) {
+            if (
+                event.source !== frame.contentWindow ||
+                event.origin !== url.origin ||
+                event.data !== 'zoo-combined-ready'
+            )
+                return
+            window.removeEventListener('message', onReady)
             frame.contentWindow?.postMessage(
                 [
                     beforeGeometry.attributes.position.array,
@@ -139,6 +148,7 @@ function Viewer3DCombined({
                 [channel.port2]
             )
         }
+        window.addEventListener('message', onReady)
         document.body.appendChild(frame)
         return cleanup
     }, [beforeGeometry, afterGeometry])

@@ -5,12 +5,12 @@ export function Loading() {
         <Box
             display="flex"
             alignItems="center"
-            justifyContent="space-around"
+            justifyContent="center"
+            width="100%"
             height="100%"
+            minHeight={96}
         >
-            <Box display="block" py={4}>
-                <Spinner size="large" />
-            </Box>
+            <Spinner size="large" />
         </Box>
     )
 }
