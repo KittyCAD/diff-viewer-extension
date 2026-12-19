@@ -38,7 +38,9 @@ async function getFirstDiffElement(page: Page, url: string, extension: string) {
 async function enableCombined(page: Page, element: ElementHandle) {
     const button = await element.$('.kittycad-combined-button')
     await button.click()
-    await page.waitForTimeout(1000)
+    await element.waitForSelector('text=Unchanged')
+    expect(await element.$$('canvas')).toHaveLength(1)
+    await page.waitForTimeout(1000) // allow the camera to settle before the snapshot
 }
 
 async function getBlobPreviewElement(page: Page, url: string) {
@@ -91,10 +93,10 @@ test('pull request diff with a modified .step file', async ({
     const screenshot = await element.screenshot()
     expect(screenshot).toMatchSnapshot()
 
-    // TODO: understand why this one makes the CI fail (guess: page crashes, low resources?)
-    // await enableCombined(page, element)
-    // const screenshot2 = await element.screenshot()
-    // expect(screenshot2).toMatchSnapshot()
+    await enableCombined(page, element)
+    const step = page.locator('.js-file[data-file-type=".step"]')
+    await step.getByText('2-up', { exact: true }).click()
+    await expect(step.locator('canvas')).toHaveCount(2)
 })
 
 // TODO: fix this test https://github.com/KittyCAD/diff-viewer-extension/issues/711

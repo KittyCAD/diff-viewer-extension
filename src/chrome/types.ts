@@ -71,14 +71,19 @@ export type MessageError = {
     error: Error
 }
 
-export type Message = {
-    id: MessageIds
-    data?:
-        | MessageGetGithubPullFilesData
-        | MessageGetGithubCommitData
-        | MessageSaveToken
-        | MessageGetFileDiff
-}
+export type Message =
+    | { id: MessageIds.GetGithubUser | MessageIds.GetKittycadUser }
+    | {
+          id: MessageIds.SaveGithubToken | MessageIds.SaveKittycadToken
+          data: MessageSaveToken
+      }
+    | {
+          id: MessageIds.GetGithubPullFiles | MessageIds.GetGithubPull
+          data: MessageGetGithubPullFilesData
+      }
+    | { id: MessageIds.GetGithubCommit; data: MessageGetGithubCommitData }
+    | { id: MessageIds.GetFileDiff; data: MessageGetFileDiff }
+    | { id: MessageIds.GetFileBlob; data: MessageGetFileBlob }
 
 export type MessageResponse =
     | DiffEntry[]
@@ -86,7 +91,6 @@ export type MessageResponse =
     | Commit
     | User
     | KittycadUser
-    | MessageSaveToken
     | FileDiff
     | FileBlob
     | MessageError

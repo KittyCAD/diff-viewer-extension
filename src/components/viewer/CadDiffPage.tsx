@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import '@react-three/fiber'
 import { Box, ThemeProvider } from '@primer/react'
-import { DiffEntry, FileDiff, MessageIds } from '../../chrome/types'
+import { FileDiff, MessageIds } from '../../chrome/types'
+import type { mapInjectableDiffElements } from '../../chrome/web'
 import { createPortal } from 'react-dom'
 import { Loading } from '../Loading'
 import { CadDiff } from './CadDiff'
@@ -10,15 +11,14 @@ import { ColorModeWithAuto } from '@primer/react/lib/ThemeProvider'
 import { ErrorMessage } from './ErrorMessage'
 
 function CadDiffPortal({
-    element,
+    toolbar,
+    body,
     file,
     owner,
     repo,
     sha,
     parentSha,
-}: {
-    element: HTMLElement
-    file: DiffEntry
+}: DiffTarget & {
     owner: string
     repo: string
     sha: string
@@ -27,32 +27,6 @@ function CadDiffPortal({
     const [loading, setLoading] = useState(true)
     const [richDiff, setRichDiff] = useState<FileDiff>()
     const [richSelected, setRichSelected] = useState(true)
-    const [toolbarContainer, setToolbarContainer] = useState<HTMLElement>()
-    const [diffContainer, setDiffContainer] = useState<HTMLElement>()
-    const [sourceElements, setSourceElements] = useState<HTMLElement[]>([])
-
-    useEffect(() => {
-        const toolbar = element.querySelector<HTMLElement>('.file-info')
-        if (toolbar != null) {
-            setToolbarContainer(toolbar)
-
-            // STL files might have a toggle already
-            const existingToggle = element.querySelector<HTMLElement>(
-                '.js-prose-diff-toggle-form'
-            )
-            if (existingToggle) {
-                existingToggle.style.display = 'none'
-            }
-        }
-
-        const diff = element.querySelector<HTMLElement>('.js-file-content')
-        if (diff != null) {
-            setDiffContainer(diff)
-            const sourceElements = Array.from(diff.children) as HTMLElement[]
-            sourceElements.map(n => (n.style.display = 'none'))
-            setSourceElements(sourceElements)
-        }
-    }, [element])
 
     useEffect(() => {
         ;(async () => {
@@ -73,48 +47,36 @@ function CadDiffPortal({
 
     return (
         <>
-            {toolbarContainer &&
+            {createPortal(
+                <SourceRichToggle
+                    disabled={loading}
+                    richSelected={richSelected}
+                    onSourceSelected={() => setRichSelected(false)}
+                    onRichSelected={() => setRichSelected(true)}
+                />,
+                toolbar
+            )}
+            {richSelected &&
                 createPortal(
-                    <SourceRichToggle
-                        disabled={!richDiff}
-                        richSelected={richSelected}
-                        onSourceSelected={() => {
-                            sourceElements.map(n => (n.style.display = 'block'))
-                            setRichSelected(false)
-                        }}
-                        onRichSelected={() => {
-                            sourceElements.map(n => (n.style.display = 'none'))
-                            setRichSelected(true)
-                        }}
-                    />,
-                    toolbarContainer
-                )}
-            {diffContainer &&
-                createPortal(
-                    <Box sx={{ display: richSelected ? 'block' : 'none' }}>
+                    <Box className="kittycad-diff-preview">
                         {loading ? (
                             <Loading />
+                        ) : richDiff ? (
+                            <CadDiff {...richDiff} />
                         ) : (
-                            <>
-                                {richDiff ? (
-                                    <CadDiff
-                                        before={richDiff.before}
-                                        after={richDiff.after}
-                                    />
-                                ) : (
-                                    <ErrorMessage />
-                                )}
-                            </>
+                            <ErrorMessage />
                         )}
                     </Box>,
-                    diffContainer
+                    body
                 )}
         </>
     )
 }
 
+type DiffTarget = ReturnType<typeof mapInjectableDiffElements>[number]
+
 export type CadDiffPageProps = {
-    map: { element: HTMLElement; file: DiffEntry }[]
+    map: DiffTarget[]
     owner: string
     repo: string
     sha: string
@@ -132,11 +94,17 @@ export function CadDiffPage({
 }: CadDiffPageProps): React.ReactElement {
     return (
         <ThemeProvider colorMode={colorMode}>
+            <style>{`
+                :has(> .kittycad-diff-preview) > :not(.kittycad-diff-preview),
+                .file:has(.kittycad-diff-preview) .js-prose-diff-toggle-form,
+                [role="region"][id^="diff-"]:has(.kittycad-diff-preview) ul[aria-label="File view"] {
+                    display: none !important;
+                }
+            `}</style>
             {map.map(m => (
                 <CadDiffPortal
                     key={m.file.filename}
-                    element={m.element}
-                    file={m.file}
+                    {...m}
                     owner={owner}
                     repo={repo}
                     sha={sha}

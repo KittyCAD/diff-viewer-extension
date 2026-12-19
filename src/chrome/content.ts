@@ -16,25 +16,48 @@ import { isFilenameSupported } from './diff'
 
 const root = createReactRoot(document)
 
-async function injectDiff(
+type DiffPage = { path: string; observer?: MutationObserver }
+let activeDiff: DiffPage | undefined
+
+function injectDiff(
     owner: string,
     repo: string,
     sha: string,
     parentSha: string,
     files: DiffEntry[],
-    document: Document
+    page: DiffPage
 ) {
-    const map = mapInjectableDiffElements(document, files)
+    if (page !== activeDiff) return
     const colorMode = getGithubColorMode(document)
-    const cadDiffPage = React.createElement(CadDiffPage, {
-        owner,
-        repo,
-        sha,
-        parentSha,
-        map,
-        colorMode,
-    })
-    root.render(cadDiffPage)
+    let map: ReturnType<typeof mapInjectableDiffElements> = []
+    // GitHub loads and replaces individual files as they enter the viewport.
+    const attach = () => {
+        const next = mapInjectableDiffElements(document, files)
+        if (
+            next.length === map.length &&
+            next.every(
+                ({ file, toolbar, body }, i) =>
+                    file === map[i].file &&
+                    toolbar === map[i].toolbar &&
+                    body === map[i].body
+            )
+        )
+            return
+        map = next
+        root.render(
+            React.createElement(CadDiffPage, {
+                owner,
+                repo,
+                sha,
+                parentSha,
+                map,
+                colorMode,
+            })
+        )
+    }
+    page.observer = new MutationObserver(attach)
+    page.observer.observe(document.body, { childList: true, subtree: true })
+    attach()
 }
 
 let blobObserver: MutationObserver | undefined
@@ -77,7 +100,7 @@ async function injectPullDiff(
     owner: string,
     repo: string,
     pull: number,
-    document: Document
+    page: DiffPage
 ) {
     const filesResponse = await chrome.runtime.sendMessage({
         id: MessageIds.GetGithubPullFiles,
@@ -93,14 +116,14 @@ async function injectPullDiff(
     const pullData = pullDataResponse as Pull
     const sha = pullData.head.sha
     const parentSha = pullData.base.sha
-    await injectDiff(owner, repo, sha, parentSha, files, document)
+    injectDiff(owner, repo, sha, parentSha, files, page)
 }
 
 async function injectCommitDiff(
     owner: string,
     repo: string,
     sha: string,
-    document: Document
+    page: DiffPage
 ) {
     const response = await chrome.runtime.sendMessage({
         id: MessageIds.GetGithubCommit,
@@ -111,64 +134,39 @@ async function injectCommitDiff(
     if (!commit.files) throw Error('Found no file changes in commit')
     if (!commit.parents.length) throw Error('Found no commit parent')
     const parentSha = commit.parents[0].sha
-    await injectDiff(owner, repo, sha, parentSha, commit.files, document)
+    injectDiff(owner, repo, sha, parentSha, commit.files, page)
 }
 
 async function run() {
+    const { pathname, href } = window.location
+    if (pathname === activeDiff?.path) return
+    if (activeDiff) {
+        activeDiff.observer?.disconnect()
+        activeDiff = undefined
+        root.render(null)
+    }
     syncBlob()
-    const url = window.location.href
-    const pullParams = getGithubPullUrlParams(url)
-    if (pullParams) {
-        const { owner, repo, pull } = pullParams
-        console.log('Found PR diff: ', owner, repo, pull)
-        await injectPullDiff(owner, repo, pull, window.document)
-        return
-    }
 
-    const commitParams = getGithubCommitUrlParams(url)
-    if (commitParams) {
-        const { owner, repo, sha } = commitParams
-        console.log('Found commit diff: ', owner, repo, sha)
-        await injectCommitDiff(owner, repo, sha, window.document)
-        return
-    }
-
-    const commitWithinPullParams = getGithubCommitWithinPullUrlParams(url)
-    if (commitWithinPullParams) {
-        const { owner, repo, pull, sha } = commitWithinPullParams
-        console.log('Found commit diff within pull: ', owner, repo, pull, sha)
-        // TODO: understand if more things are needed here for this special case
-        await injectCommitDiff(owner, repo, sha, window.document)
-        return
+    const pull = getGithubPullUrlParams(href)
+    const commit =
+        getGithubCommitUrlParams(href) ??
+        getGithubCommitWithinPullUrlParams(href)
+    if (!pull && !commit) return
+    const page = { path: pathname }
+    activeDiff = page
+    try {
+        if (pull) {
+            await injectPullDiff(pull.owner, pull.repo, pull.pull, page)
+        } else if (commit) {
+            await injectCommitDiff(commit.owner, commit.repo, commit.sha, page)
+        }
+    } catch (error) {
+        if (activeDiff === page) activeDiff = undefined
+        console.error(error)
     }
 }
 
-function waitForLateDiffNodes(callback: () => void) {
-    // Containers holding diff nodes, in which new nodes might be added
-    // Inspired from https://github.com/OctoLinker/OctoLinker/blob/55e1efdad91453846b83db1192a157694ee3438c/packages/core/app.js#L57-L109
-    const elements = [
-        ...document.getElementsByClassName('js-diff-load-container'),
-        ...document.getElementsByClassName('js-diff-progressive-container'),
-    ]
-    const observer = new MutationObserver(records => {
-        records.forEach(record => {
-            if (record.addedNodes.length > 0) {
-                console.log('Re-running, as new nodes were added')
-                callback()
-            }
-        })
-    })
-    elements.forEach(element => {
-        observer.observe(element, {
-            childList: true,
-        })
-    })
-}
-
-gitHubInjection(() => {
-    run()
-    waitForLateDiffNodes(() => run())
-})
+gitHubInjection(run)
 
 // Sidebar clicks and history traversal can finish without PJAX or Turbo.
-document.addEventListener('soft-nav:react-done', syncBlob)
+document.addEventListener('soft-nav:react-done', run)

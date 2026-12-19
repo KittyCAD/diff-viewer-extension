@@ -6,6 +6,7 @@ import { Viewer3D } from './Viewer3D'
 import { BufferGeometry, Sphere } from 'three'
 import { WireframeColors, WireframeModel } from './WireframeModel'
 import { useRef } from 'react'
+import CombinedWorker from './combined.worker?worker&inline'
 import { CombinedModel } from './CombinedModel'
 import { BeakerIcon } from '@primer/octicons-react'
 import { LegendBox, LegendLabel } from './Legend'
@@ -110,14 +111,41 @@ function Viewer3DCombined({
     const [showUnchanged, setShowUnchanged] = useState(true)
     const [showAdditions, setShowAdditions] = useState(true)
     const [showDeletions, setShowDeletions] = useState(true)
-    const [rendering, setRendering] = useState(true)
+    const [parts, setParts] = useState<Float32Array[] | null>()
+
+    useEffect(() => {
+        let worker: Worker
+        try {
+            worker = new CombinedWorker()
+        } catch {
+            setParts(null)
+            return
+        }
+        const finish = (result: Float32Array[] | null) => {
+            clearTimeout(timeout)
+            worker.terminate()
+            setParts(result)
+        }
+        const timeout = setTimeout(() => finish(null), 30000)
+        worker.onerror = () => finish(null)
+        worker.onmessage = event => finish(event.data)
+        worker.postMessage([
+            beforeGeometry.attributes.position.array,
+            afterGeometry.attributes.position.array,
+        ])
+        return () => {
+            clearTimeout(timeout)
+            worker.terminate()
+        }
+    }, [beforeGeometry, afterGeometry])
+
+    if (parts === null)
+        return (
+            <ErrorMessage message="Combined view unavailable. Switch back to 2-up." />
+        )
+    if (!parts) return <Loading />
     return (
         <>
-            {rendering && (
-                <Box top={0} left={0} right={0} bottom={0} position="absolute">
-                    <Loading />
-                </Box>
-            )}
             <Viewer3D
                 geometry={beforeGeometry}
                 boundingSphere={boundingSphere}
@@ -127,13 +155,11 @@ function Viewer3DCombined({
                 }
             >
                 <CombinedModel
-                    beforeGeometry={beforeGeometry}
-                    afterGeometry={afterGeometry}
+                    parts={parts}
                     boundingSphere={boundingSphere}
                     showUnchanged={showUnchanged}
                     showAdditions={showAdditions}
                     showDeletions={showDeletions}
-                    onRendered={() => setRendering(false)}
                 />
             </Viewer3D>
             <LegendBox>

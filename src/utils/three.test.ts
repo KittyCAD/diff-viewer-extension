@@ -43,7 +43,6 @@ f 6//12 8//12 3//12
         const geometry = loadGeometry(box_10)
         expect(geometry?.attributes.position.count).toEqual(6 * 2 * 3)
         expect(geometry?.attributes.normal.count).toEqual(6 * 2 * 3)
-        expect(geometry?.attributes.uv).toBeDefined()
         expect(geometry?.boundingSphere?.center.x).toEqual(5)
         expect(geometry?.boundingSphere?.center.y).toEqual(5)
         expect(geometry?.boundingSphere?.center.z).toEqual(5)

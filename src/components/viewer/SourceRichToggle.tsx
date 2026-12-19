@@ -42,7 +42,7 @@ export function SourceRichToggle({
             </Tooltip>
             <Tooltip aria-label={richText} direction="w" sx={commonTooltipSx}>
                 <IconButton
-                    aria-label={sourceText}
+                    aria-label={richText}
                     icon={PackageIcon}
                     disabled={disabled}
                     onClick={onRichSelected}

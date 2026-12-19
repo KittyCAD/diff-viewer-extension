@@ -1,6 +1,6 @@
 import { ColorModeWithAuto } from '@primer/react/lib/ThemeProvider'
 import { createRoot, Root } from 'react-dom/client'
-import { isFilenameSupported, extensionToSrcFormat } from './diff'
+import { isFilenameSupported } from './diff'
 import { DiffEntry } from './types'
 
 export type GithubPullUrlParams = {
@@ -13,7 +13,7 @@ export function getGithubPullUrlParams(
     url: string
 ): GithubPullUrlParams | undefined {
     const pullRe =
-        /https:\/\/github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/pull\/(\d+)\/files/
+        /https:\/\/github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/pull\/(\d+)\/(?:files|changes)\/?(?:[?#]|$)/
     const result = pullRe.exec(url)
     if (!result) {
         return undefined
@@ -102,49 +102,38 @@ export function getGithubBlobUrlParams(
 }
 
 export function getSupportedWebDiffElements(document: Document): HTMLElement[] {
-    const fileTypeSelectors = Object.keys(extensionToSrcFormat).map(
-        t => `.file[data-file-type=".${t}"]`
-    )
-    const selector = fileTypeSelectors.join(', ')
-    return [...document.querySelectorAll(selector)].map(n => n as HTMLElement)
+    return [
+        ...document.querySelectorAll<HTMLElement>(
+            '.file[data-file-type], [role="region"][id^="diff-"]'
+        ),
+    ].filter(element => isFilenameSupported(getElementFilename(element) ?? ''))
 }
 
 export function getElementFilename(element: HTMLElement) {
-    const titleElement = element.querySelector(
-        '.file-info a[title]'
-    ) as HTMLElement
-    return titleElement.getAttribute('title')
+    // GitHub wraps paths in the new Files changed headings in direction marks.
+    return (
+        element.querySelector('.file-info a[title]')?.getAttribute('title') ??
+        element
+            .querySelector('h3 a[href^="#diff-"] code')
+            ?.textContent?.replace(/^\u200e|\u200e$/g, '')
+    )
 }
 
 export function mapInjectableDiffElements(
     document: Document,
     files: DiffEntry[]
 ) {
-    const supportedFiles = files.filter(f => isFilenameSupported(f.filename))
-    console.log(`Found ${supportedFiles.length} supported files with the API`)
-
-    const supportedElements = getSupportedWebDiffElements(document)
-    console.log(`Found ${supportedElements.length} elements in the web page`)
-
-    if (supportedElements.length !== supportedFiles.length) {
-        throw Error(
-            `elements and files have different length. Got ${supportedElements.length} and ${supportedFiles.length}`
-        )
-    }
-
-    const injectableElements: { element: HTMLElement; file: DiffEntry }[] = []
-    for (const [index, element] of supportedElements.entries()) {
-        const file = supportedFiles[index]
-        const filename = getElementFilename(element)
-        if (filename !== file.filename) {
-            throw Error(
-                "Couldn't match API file with a diff element on the page. Aborting."
-            )
-        }
-        injectableElements.push({ element, file })
-    }
-
-    return injectableElements
+    const byPath = new Map(files.map(file => [file.filename, file]))
+    return getSupportedWebDiffElements(document).flatMap(element => {
+        const file = byPath.get(getElementFilename(element) ?? '')
+        const toolbar =
+            element.querySelector<HTMLElement>('.file-info') ??
+            element.querySelector('h3')?.parentElement
+        const body =
+            element.querySelector<HTMLElement>('.js-file-content') ??
+            (element.matches('[role=region]') && element.children[1])
+        return file && toolbar && body ? [{ element, file, toolbar, body }] : []
+    })
 }
 
 export function createReactRoot(
