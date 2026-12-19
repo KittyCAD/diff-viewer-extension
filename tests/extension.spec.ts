@@ -4,7 +4,15 @@ import { test, expect } from './fixtures'
 test('popup page', async ({ page, extensionId }) => {
     await page.goto(`chrome-extension://${extensionId}/index.html`)
     await expect(page.locator('body')).toContainText('Enter a GitHub token')
-    await expect(page.locator('body')).toContainText('Enter a KittyCAD token')
+    await expect(page.locator('body')).toContainText('Enter a Zoo token')
+    const link = page.getByRole('link', {
+        name: 'Create a token in your Zoo account',
+    })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute(
+        'href',
+        'https://zoo.dev/account/developer'
+    )
 })
 
 test('authorized popup page', async ({
@@ -38,7 +46,9 @@ async function getFirstDiffElement(page: Page, url: string, extension: string) {
 async function enableCombined(page: Page, element: ElementHandle) {
     const button = await element.$('.kittycad-combined-button')
     await button.click()
-    await page.waitForTimeout(1000)
+    await element.waitForSelector('text=Unchanged')
+    expect(await element.$$('canvas')).toHaveLength(1)
+    await page.waitForTimeout(1000) // allow the camera to settle before the snapshot
 }
 
 async function getBlobPreviewElement(page: Page, url: string) {
@@ -86,15 +96,36 @@ test('pull request diff with a modified .step file', async ({
     page,
     authorizedBackground,
 }) => {
+    // Combined must start even if the page drops extension frame messages.
+    await page.addInitScript(() => {
+        window.addEventListener(
+            'message',
+            event => {
+                if (event.origin.startsWith('chrome-extension://'))
+                    event.stopImmediatePropagation()
+            },
+            true
+        )
+    })
     const url = 'https://github.com/KittyCAD/diff-samples/pull/2/files'
     const element = await getFirstDiffElement(page, url, 'step')
     const screenshot = await element.screenshot()
     expect(screenshot).toMatchSnapshot()
 
-    // TODO: understand why this one makes the CI fail (guess: page crashes, low resources?)
-    // await enableCombined(page, element)
-    // const screenshot2 = await element.screenshot()
-    // expect(screenshot2).toMatchSnapshot()
+    const step = page.locator('.js-file[data-file-type=".step"]')
+    const obj = page.locator('.js-file[data-file-type=".obj"]')
+    // Start both comparisons together, then cancel and restart only STEP.
+    const combined = step.or(obj).locator('.kittycad-combined-button')
+    await expect(combined).toHaveCount(2)
+    await combined.evaluateAll(buttons => {
+        for (const button of buttons) (button as HTMLElement).click()
+    })
+    await step.getByText('2-up', { exact: true }).click()
+    await expect(step.locator('canvas')).toHaveCount(2)
+    await enableCombined(page, element)
+    await expect(obj.getByText('Unchanged')).toBeVisible()
+    await step.getByText('2-up', { exact: true }).click()
+    await expect(step.locator('canvas')).toHaveCount(2)
 })
 
 // TODO: fix this test https://github.com/KittyCAD/diff-viewer-extension/issues/711

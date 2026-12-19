@@ -9,6 +9,7 @@ export default defineConfig(() => {
     return {
         build: {
             outDir: 'build',
+            rollupOptions: { input: { combined: 'combined.html' } },
         },
         plugins: [
             react(),

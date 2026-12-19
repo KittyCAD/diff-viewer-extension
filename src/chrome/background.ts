@@ -1,16 +1,6 @@
 import { Client, users } from '@kittycad/lib'
 import { Octokit } from '@octokit/rest'
-import {
-    KittycadUser,
-    Message,
-    MessageGetFileBlob,
-    MessageGetFileDiff,
-    MessageGetGithubCommitData,
-    MessageGetGithubPullFilesData,
-    MessageIds,
-    MessageResponse,
-    MessageSaveToken,
-} from './types'
+import { Message, MessageIds, MessageResponse } from './types'
 import {
     getStorageGithubToken,
     getStorageKittycadToken,
@@ -19,168 +9,96 @@ import {
 } from './storage'
 import { getFileBlob, getFileDiff } from './diff'
 
-let github: Octokit | undefined
-let kittycad: Client | undefined
+// Multiple files can enter Combined while the single offscreen document loads.
+// Share the entire check-and-create operation until its scripts are ready.
+let preparing: Promise<void> | undefined
 
-async function initGithubApi() {
-    try {
-        github = new Octokit({ auth: await getStorageGithubToken() })
-        const octokitResponse = await github.rest.users.getAuthenticated()
-        console.log(`Logged in on github.com as ${octokitResponse.data.login}`)
-    } catch (e) {
-        console.log('Couldnt initiate the github api client')
-        github = undefined
+async function prepareCombined() {
+    const contexts = await chrome.runtime.getContexts({
+        contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
+    })
+    if (!contexts.length) {
+        await chrome.offscreen.createDocument({
+            url: 'combined.html',
+            reasons: [chrome.offscreen.Reason.WORKERS],
+            justification:
+                'Run cancellable CAD comparisons outside the GitHub page',
+        })
     }
 }
 
-async function initKittycadApi() {
-    try {
-        kittycad = new Client(await getStorageKittycadToken())
-        const response = await users.get_user_self({ client: kittycad })
-        if ('error_code' in response) throw response
-        const { email } = response
-        if (!email) throw Error('Empty user, token is probably wrong')
-        console.log(`Logged in on kittycad.io as ${email}`)
-    } catch (e) {
-        console.log("Couldn't initiate the kittycad api client")
-        kittycad = undefined
+// Chrome can start a fresh worker for any message, including the first preview
+// after idle. Resolve credentials as part of that request.
+async function handleMessage(message: Message): Promise<MessageResponse> {
+    switch (message.id) {
+        case MessageIds.PrepareCombined:
+            return (preparing ??= prepareCombined().finally(() => {
+                preparing = undefined
+            }))
+        case MessageIds.SaveGithubToken:
+            return setStorageGithubToken(message.data.token)
+        case MessageIds.SaveKittycadToken:
+            return setStorageKittycadToken(message.data.token)
+        case MessageIds.GetKittycadUser: {
+            const client = new Client(await getStorageKittycadToken())
+            const user = await users.get_user_self({ client })
+            if ('error_code' in user || !user.email)
+                throw Error('Invalid Zoo token')
+            return user
+        }
+    }
+
+    const github = new Octokit({ auth: await getStorageGithubToken() })
+    switch (message.id) {
+        case MessageIds.GetGithubUser:
+            return (await github.rest.users.getAuthenticated()).data
+        case MessageIds.GetGithubPullFiles: {
+            const { owner, repo, pull } = message.data
+            return github.paginate(github.rest.pulls.listFiles, {
+                owner,
+                repo,
+                pull_number: pull,
+                per_page: 100,
+            })
+        }
+        case MessageIds.GetGithubPull: {
+            const { owner, repo, pull } = message.data
+            return (
+                await github.rest.pulls.get({ owner, repo, pull_number: pull })
+            ).data
+        }
+        case MessageIds.GetGithubCommit: {
+            const { owner, repo, sha } = message.data
+            return (
+                await github.rest.repos.getCommit({ owner, repo, ref: sha })
+            ).data
+        }
+        case MessageIds.GetFileDiff: {
+            const { owner, repo, sha, parentSha, file } = message.data
+            const kittycad = new Client(await getStorageKittycadToken())
+            return getFileDiff(
+                github,
+                kittycad,
+                owner,
+                repo,
+                sha,
+                parentSha,
+                file
+            )
+        }
+        case MessageIds.GetFileBlob: {
+            const { owner, repo, sha, filename } = message.data
+            const kittycad = new Client(await getStorageKittycadToken())
+            return getFileBlob(github, kittycad, owner, repo, sha, filename)
+        }
     }
 }
-
-async function saveGithubTokenAndReload(token: string): Promise<void> {
-    github = undefined
-    await setStorageGithubToken(token)
-    await initGithubApi()
-}
-
-async function saveKittycadTokenAndReload(token: string): Promise<void> {
-    kittycad = undefined
-    await setStorageKittycadToken(token)
-    await initKittycadApi()
-}
-
-;(async () => {
-    // Delay to allow for external storage sets before auth, like in e2e
-    await new Promise(resolve => setTimeout(resolve, 1000))
-    await initKittycadApi()
-    await initGithubApi()
-})()
-
-const noClientError = new Error('API client is undefined')
 
 chrome.runtime.onMessage.addListener(
-    (
-        message: Message,
-        sender: chrome.runtime.MessageSender,
-        sendResponse: (response: MessageResponse) => void
-    ) => {
-        console.log(`Received ${message.id} from ${sender.id}`)
-        if (message.id === MessageIds.GetGithubPullFiles) {
-            if (!github) {
-                sendResponse({ error: noClientError })
-                return false
-            }
-            const { owner, repo, pull } =
-                message.data as MessageGetGithubPullFilesData
-            github.rest.pulls
-                .listFiles({ owner, repo, pull_number: pull })
-                .then(r => sendResponse(r.data))
-                .catch(error => sendResponse({ error }))
-            return true
-        }
-
-        if (message.id === MessageIds.GetGithubPull) {
-            if (!github) {
-                sendResponse({ error: noClientError })
-                return false
-            }
-            const { owner, repo, pull } =
-                message.data as MessageGetGithubPullFilesData
-            github.rest.pulls
-                .get({ owner, repo, pull_number: pull })
-                .then(r => sendResponse(r.data))
-                .catch(error => sendResponse({ error }))
-            return true
-        }
-
-        if (message.id === MessageIds.GetGithubCommit) {
-            if (!github) {
-                sendResponse({ error: noClientError })
-                return false
-            }
-            const { owner, repo, sha } =
-                message.data as MessageGetGithubCommitData
-            github.rest.repos
-                .getCommit({ owner, repo, ref: sha })
-                .then(r => sendResponse(r.data))
-                .catch(error => sendResponse({ error }))
-            return true
-        }
-
-        if (message.id === MessageIds.GetGithubUser) {
-            if (!github) {
-                sendResponse({ error: noClientError })
-                return false
-            }
-            github.rest.users
-                .getAuthenticated()
-                .then(r => sendResponse(r.data))
-                .catch(error => sendResponse({ error }))
-            return true
-        }
-
-        if (message.id === MessageIds.GetKittycadUser) {
-            if (!kittycad) {
-                sendResponse({ error: noClientError })
-                return false
-            }
-            users
-                .get_user_self({ client: kittycad })
-                .then(r => sendResponse(r as KittycadUser))
-                .catch(error => sendResponse({ error }))
-            return true
-        }
-
-        if (message.id === MessageIds.SaveGithubToken) {
-            const { token } = message.data as MessageSaveToken
-            saveGithubTokenAndReload(token)
-                .then(() => sendResponse({ token }))
-                .catch(error => sendResponse({ error }))
-            return true
-        }
-
-        if (message.id === MessageIds.SaveKittycadToken) {
-            const { token } = message.data as MessageSaveToken
-            saveKittycadTokenAndReload(token)
-                .then(() => sendResponse({ token }))
-                .catch(error => sendResponse({ error }))
-            return true
-        }
-
-        if (message.id === MessageIds.GetFileDiff) {
-            if (!kittycad || !github) {
-                sendResponse({ error: noClientError })
-                return false
-            }
-            const { owner, repo, sha, parentSha, file } =
-                message.data as MessageGetFileDiff
-            getFileDiff(github, kittycad, owner, repo, sha, parentSha, file)
-                .then(r => sendResponse(r))
-                .catch(error => sendResponse({ error }))
-            return true
-        }
-
-        if (message.id === MessageIds.GetFileBlob) {
-            if (!kittycad || !github) {
-                sendResponse({ error: noClientError })
-                return false
-            }
-            const { owner, repo, sha, filename } =
-                message.data as MessageGetFileBlob
-            getFileBlob(github, kittycad, owner, repo, sha, filename)
-                .then(r => sendResponse(r))
-                .catch(error => sendResponse({ error }))
-            return true
-        }
+    (message: Message, _sender, sendResponse) => {
+        handleMessage(message).then(sendResponse, error =>
+            sendResponse({ error })
+        )
+        return true
     }
 )

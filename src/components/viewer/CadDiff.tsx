@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import '@react-three/fiber'
 import { Box, useTheme, TabNav, Octicon } from '@primer/react'
-import { FileDiff } from '../../chrome/types'
+import { FileDiff, MessageIds } from '../../chrome/types'
+import { decodeMesh, encodeMesh } from '../../chrome/mesh'
 import { Viewer3D } from './Viewer3D'
 import { BufferGeometry, Sphere } from 'three'
 import { WireframeColors, WireframeModel } from './WireframeModel'
@@ -110,14 +111,48 @@ function Viewer3DCombined({
     const [showUnchanged, setShowUnchanged] = useState(true)
     const [showAdditions, setShowAdditions] = useState(true)
     const [showDeletions, setShowDeletions] = useState(true)
-    const [rendering, setRendering] = useState(true)
+    const [parts, setParts] = useState<Float32Array[] | null>()
+
+    useEffect(() => {
+        let port: chrome.runtime.Port | undefined
+        let cancelled = false
+        const cleanup = () => {
+            cancelled = true
+            clearTimeout(timeout)
+            port?.disconnect()
+        }
+        const finish = (parts: Float32Array[] | null) => {
+            if (cancelled) return
+            cleanup()
+            setParts(parts)
+        }
+        const timeout = setTimeout(() => finish(null), 30000)
+        async function start() {
+            const id = MessageIds.PrepareCombined
+            const response = await chrome.runtime.sendMessage({ id })
+            if (cancelled) return
+            if (response?.error) return finish(null)
+            port = chrome.runtime.connect({ name: id })
+            port.onDisconnect.addListener(() => finish(null))
+            port.onMessage.addListener((data: string[]) =>
+                finish(data.map(decodeMesh))
+            )
+            port.postMessage([
+                encodeMesh(beforeGeometry.attributes.position.array),
+                encodeMesh(afterGeometry.attributes.position.array),
+            ])
+        }
+        start().catch(() => finish(null))
+        return cleanup
+    }, [beforeGeometry, afterGeometry])
+
+    if (parts === null)
+        return (
+            <ErrorMessage message="Combined view unavailable. Switch back to 2-up." />
+        )
+    if (!parts) return <Loading />
     return (
         <>
-            {rendering && (
-                <Box top={0} left={0} right={0} bottom={0} position="absolute">
-                    <Loading />
-                </Box>
-            )}
             <Viewer3D
                 geometry={beforeGeometry}
                 boundingSphere={boundingSphere}
@@ -127,13 +162,11 @@ function Viewer3DCombined({
                 }
             >
                 <CombinedModel
-                    beforeGeometry={beforeGeometry}
-                    afterGeometry={afterGeometry}
+                    parts={parts}
                     boundingSphere={boundingSphere}
                     showUnchanged={showUnchanged}
                     showAdditions={showAdditions}
                     showDeletions={showDeletions}
-                    onRendered={() => setRendering(false)}
                 />
             </Viewer3D>
             <LegendBox>

@@ -54,8 +54,6 @@ export const test = base.extend<{
             [githubToken, kittycadToken]
         )
 
-        // Wait for background auth
-        await new Promise(resolve => setTimeout(resolve, 2000))
         await use(background)
     },
     extensionId: async ({ background }, use) => {

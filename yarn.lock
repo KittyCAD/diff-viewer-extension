@@ -1168,6 +1168,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@jscad/modeling@npm:^2.13.0":
+  version: 2.13.0
+  resolution: "@jscad/modeling@npm:2.13.0"
+  checksum: 761bfe6f86d6a146d398fa9ad9754c4c00ea4e920b91e8a205dc38c86ff2a4df7852da405083ae10a6990ba73f7b6931e3789127363a46ee77793f77695eb0db
+  languageName: node
+  linkType: hard
+
 "@kittycad/lib@npm:^0.0.52":
   version: 0.0.52
   resolution: "@kittycad/lib@npm:0.0.52"
@@ -1568,16 +1575,6 @@ __metadata:
   version: 9.6.1
   resolution: "@react-spring/types@npm:9.6.1"
   checksum: 803dc6c2d67773ee1e5d00d2feac291dad32cf4ca6a790554d6133dd4cd39aeb89b3beea4cc67f91c2d2e4bdbd1a995540dc7fee117138e207a105d255d39c1c
-  languageName: node
-  linkType: hard
-
-"@react-three/csg@npm:^3.2.0":
-  version: 3.2.0
-  resolution: "@react-three/csg@npm:3.2.0"
-  dependencies:
-    three-bvh-csg: ^0.0.16
-    three-mesh-bvh: ^0.6.8
-  checksum: aadbc4283f12d91c98432006adf1df9356364632d68d3ebde77f5869ea290adfa4f8bc5f6868f207dec76f173722a7ca7e7ffa377bd4a6b50e39b86f9ca72f03
   languageName: node
   linkType: hard
 
@@ -4025,6 +4022,7 @@ __metadata:
     "@crxjs/vite-plugin": 2.0.0-beta.26
     "@dicebear/avatars": ^4.10.8
     "@dicebear/avatars-bottts-sprites": ^4.10.8
+    "@jscad/modeling": ^2.13.0
     "@kittycad/lib": ^0.0.52
     "@octokit/openapi-types": ^19.1.0
     "@octokit/rest": ^20.1.0
@@ -4032,7 +4030,6 @@ __metadata:
     "@playwright/test": ^1.50.1
     "@primer/octicons-react": ^19.8.0
     "@primer/react": ^36.6.0
-    "@react-three/csg": ^3.2.0
     "@react-three/drei": ^9.106.0
     "@react-three/fiber": ^8.16.2
     "@testing-library/react": ^14.2.1
@@ -4059,7 +4056,6 @@ __metadata:
     react-is: ^18.2.0
     styled-components: ^5.3.11
     three: ^0.160.0
-    three-mesh-bvh: ^0.7.4
     three-stdlib: ^2.29.10
     typescript: ^4.9.5
     vite: ^5.4.12
@@ -9773,40 +9769,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"three-bvh-csg@npm:^0.0.16":
-  version: 0.0.16
-  resolution: "three-bvh-csg@npm:0.0.16"
-  peerDependencies:
-    three: ">=0.151.0"
-    three-mesh-bvh: ">=0.6.6"
-  checksum: 8db3b7b68d446f62b596483e57e781a1db90d537be9a9fd6d72a8071fe597f0c8ec7c0531b43dbcfa351866bd94dd757315d3fa80eec77a0dbe3c6c2fa3effbd
-  languageName: node
-  linkType: hard
-
-"three-mesh-bvh@npm:^0.6.8":
-  version: 0.6.8
-  resolution: "three-mesh-bvh@npm:0.6.8"
-  peerDependencies:
-    three: ">= 0.151.0"
-  checksum: d72997807f24a0f87257a649d6465aee3617a6270d80cc0315af22ef8a3ab0eccc4d2197fa546e668ec72d39d2d3d13ac7215b3e9f69f56d96f6269080b1507b
-  languageName: node
-  linkType: hard
-
 "three-mesh-bvh@npm:^0.7.0":
   version: 0.7.0
   resolution: "three-mesh-bvh@npm:0.7.0"
   peerDependencies:
     three: ">= 0.151.0"
   checksum: 888259676dfc975d184a8536fd42a870d02704309348677fbcd94a8b710e16749af8806a9e52801992bd00f39feb971863165cdcab4853fa6a3b67447443dfba
-  languageName: node
-  linkType: hard
-
-"three-mesh-bvh@npm:^0.7.4":
-  version: 0.7.4
-  resolution: "three-mesh-bvh@npm:0.7.4"
-  peerDependencies:
-    three: ">= 0.151.0"
-  checksum: 02815f9daf979e6a4f952bb7c9837cca9d73bda3b4acea9f197e501477b2874808965526cd7fa4ae23ac99b97b0b7a094283901012fa6436dfcafe6c5c12914b
   languageName: node
   linkType: hard
 

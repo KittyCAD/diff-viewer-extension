@@ -1,7 +1,10 @@
-import { act, screen } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { MessageIds } from './types'
 
-vi.mock('../components/viewer/CadDiffPage', () => ({}))
+vi.mock('../components/viewer/CadDiff', () => ({
+    CadDiff: ({ after }: { after: string }) => after,
+}))
 vi.mock('../components/viewer/CadBlob', () => ({
     CadBlob: ({ blob }: { blob: string }) => blob,
 }))
@@ -68,4 +71,50 @@ it('tracks the selected file when GitHub reuses the file section', async () => {
     expect(document.querySelector('.kittycad-injected-file')).toBeNull()
     expect(getComputedStyle(frame).display).not.toBe('none')
     expect(toggle.style.display).toBe('')
+})
+
+it('matches progressive Files changed regions by path and reuses their previews', async () => {
+    document.body.innerHTML = '<main></main>'
+    const files = [
+        { filename: 'models/box.step' },
+        { filename: 'models/box.stl' },
+    ]
+    const sendMessage = vi.fn(async ({ id, data }) => {
+        if (id === MessageIds.GetGithubPullFiles) return files
+        if (id === MessageIds.GetGithubPull)
+            return { head: { sha: 'a' }, base: { sha: 'b' } }
+        return { after: data.file.filename }
+    })
+    vi.stubGlobal('chrome', { runtime: { sendMessage } })
+    await import('./content')
+    async function navigate(path: string) {
+        window.location.href =
+            'https://github.com/KittyCAD/diff-samples/pull/2' + path
+        await act(async () => {
+            document.dispatchEvent(new Event('soft-nav:react-done'))
+        })
+    }
+    function region(id: string) {
+        return `<div role="region" id="diff-${id}">
+            <div><div><h3><a href="#diff-${id}"><code>\u200emodels/box.${id}\u200e</code></a></h3></div></div>
+            <div>Load diff</div>
+        </div>`
+    }
+    await navigate('/changes?new_files_changed=true')
+    const list = document.querySelector('main')!
+    list.innerHTML = region('stl')
+    const preview = (id: string) =>
+        list.querySelector(`#diff-${id} .kittycad-diff-preview`)
+    await waitFor(() =>
+        expect(preview('stl')?.textContent).toBe('models/box.stl')
+    )
+    list.insertAdjacentHTML('afterbegin', region('step'))
+    list.querySelector('#diff-stl')!.outerHTML = region('stl')
+    await waitFor(() =>
+        expect(preview('step')?.textContent).toBe('models/box.step')
+    )
+    expect(preview('stl')?.textContent).toBe('models/box.stl')
+    expect(sendMessage).toHaveBeenCalledTimes(4)
+    await navigate('')
+    expect(list.querySelector('.kittycad-diff-preview')).toBeNull()
 })
