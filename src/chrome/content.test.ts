@@ -1,0 +1,59 @@
+import { act, screen } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+
+vi.mock('../components/viewer/CadDiffPage', () => ({}))
+vi.mock('../components/viewer/CadBlob', () => ({
+    CadBlob: ({ blob }: { blob: string }) => blob,
+}))
+
+it('tracks the selected file when GitHub reuses the file section', async () => {
+    document.body.innerHTML = `
+        <div>
+            <div class="react-blob-view-header-sticky">
+                <ul class="SegmentedControl"><li>Code</li><li>Blame</li></ul>
+            </div>
+            <div><section aria-labelledby="file-name-id">Source</section></div>
+        </div>`
+    const section = document.querySelector('section')!
+    const toggle = document.querySelector('ul')!
+    const sendMessage = vi.fn(async ({ data }) => ({ blob: data.filename }))
+    vi.stubGlobal('chrome', { runtime: { sendMessage } })
+    await import('./content')
+    async function navigate(file: string) {
+        window.location.href =
+            'https://github.com/KittyCAD/diff-samples/blob/main/' + file
+        await act(async () => {
+            document.dispatchEvent(new Event('soft-nav:react-done'))
+        })
+    }
+
+    await navigate('box.step')
+    expect(screen.getByText('box.step')).toBeTruthy()
+    expect(toggle.style.display).toBe('none')
+
+    toggle.insertAdjacentHTML(
+        'afterbegin',
+        '<li><button aria-pressed="true">Preview</button></li>'
+    )
+    await navigate('box.stl')
+    section.innerHTML = '<iframe></iframe>'
+    expect(screen.queryByText('box.step')).toBeNull()
+    expect(screen.getByText('box.stl')).toBeTruthy()
+    expect(toggle.style.display).toBe('')
+    expect(section.style.display).toBe('none')
+
+    toggle.querySelector('button')!.setAttribute('aria-pressed', 'false')
+    await navigate('box.stl?short_path=abc')
+    expect(screen.queryByText('box.stl')).toBeNull()
+    expect(section.style.display).toBe('')
+
+    toggle.querySelector('button')!.setAttribute('aria-pressed', 'true')
+    await navigate('box.stl')
+    expect(screen.getByText('box.stl')).toBeTruthy()
+    await navigate('README.md')
+    expect(screen.queryByText('box.stl')).toBeNull()
+    expect(document.querySelector('.kittycad-injected-file')).toBeNull()
+    expect(section.style.display).toBe('')
+    expect(toggle.style.display).toBe('')
+    vi.unstubAllGlobals()
+})
