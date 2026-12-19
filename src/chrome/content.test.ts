@@ -18,8 +18,8 @@ it('tracks the selected file when GitHub reuses the file section', async () => {
             </div>
             <div><section aria-labelledby="file-name-id">Source</section></div>
         </div>`
-    const section = document.querySelector('section')!
-    const toggle = document.querySelector('ul')!
+    const original = document.body.firstElementChild!
+    const replacement = original.cloneNode(true)
     const sendMessage = vi.fn(async ({ data }) => ({ blob: data.filename }))
     vi.stubGlobal('chrome', { runtime: { sendMessage } })
     await import('./content')
@@ -33,6 +33,14 @@ it('tracks the selected file when GitHub reuses the file section', async () => {
 
     await navigate('box.step')
     expect(screen.getByText('box.step')).toBeTruthy()
+    // GitHub can replace the initial server markup after navigation completes.
+    await act(async () => {
+        original.replaceWith(replacement)
+    })
+    expect(await screen.findByText('box.step')).toBeTruthy()
+    expect(sendMessage).toHaveBeenCalledTimes(1)
+    const section = document.querySelector('section')!
+    const toggle = document.querySelector('ul')!
     expect(toggle.style.display).toBe('none')
 
     toggle.insertAdjacentHTML(

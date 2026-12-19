@@ -37,31 +37,40 @@ async function injectDiff(
     root.render(cadDiffPage)
 }
 
-let showingBlob = false
+let blobObserver: MutationObserver | undefined
 
 function syncBlob() {
+    blobObserver?.disconnect()
     const { origin, pathname } = window.location
     const params = getGithubBlobUrlParams(origin + pathname)
-    const element = document.querySelector<HTMLElement>(
-        '.react-blob-view-header-sticky'
-    )?.parentElement
-
-    if (!params || !isFilenameSupported(params.filename) || !element) {
-        if (showingBlob) root.render(null)
-        showingBlob = false
+    if (!params || !isFilenameSupported(params.filename)) {
+        if (blobObserver) root.render(null)
+        blobObserver = undefined
         return
     }
 
-    // GitHub can reuse the same file section for two different models.
-    showingBlob = true
-    root.render(
-        React.createElement(CadBlobPage, {
-            key: pathname,
-            ...params,
-            element,
-            colorMode: getGithubColorMode(document),
-        })
-    )
+    // GitHub can replace the server-rendered file after soft-nav:react-done.
+    // Reattach the same model only when its container has been detached.
+    let element: HTMLElement | null | undefined
+    const attach = () => {
+        if (element?.isConnected) return
+        element = document.querySelector<HTMLElement>(
+            '.react-blob-view-header-sticky'
+        )?.parentElement
+        if (!element) return
+
+        root.render(
+            React.createElement(CadBlobPage, {
+                key: pathname,
+                ...params,
+                element,
+                colorMode: getGithubColorMode(document),
+            })
+        )
+    }
+    blobObserver = new MutationObserver(attach)
+    blobObserver.observe(document.body, { childList: true, subtree: true })
+    attach()
 }
 
 async function injectPullDiff(
