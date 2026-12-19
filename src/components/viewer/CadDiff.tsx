@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import '@react-three/fiber'
 import { Box, useTheme, TabNav, Octicon } from '@primer/react'
 import { FileDiff, MessageIds } from '../../chrome/types'
@@ -10,7 +10,7 @@ import { useRef } from 'react'
 import { CombinedModel } from './CombinedModel'
 import { BeakerIcon } from '@primer/octicons-react'
 import { LegendBox, LegendLabel } from './Legend'
-import { getCommonSphere, loadGeometry } from '../../utils/three'
+import { getCommonSphere, useGeometry } from '../../utils/three'
 import { OrbitControls } from 'three-stdlib'
 import { RecenterButton } from './RecenterButton'
 import { ErrorMessage } from './ErrorMessage'
@@ -203,32 +203,20 @@ function Viewer3DCombined({
 
 export function CadDiff({ before, after }: FileDiff): React.ReactElement {
     let [showCombined, setShowCombined] = useState(false)
-    const [beforeGeometry, setBeforeGeometry] = useState<BufferGeometry>()
-    const [afterGeometry, setAfterGeometry] = useState<BufferGeometry>()
-    const [boundingSphere, setBoundingSphere] = useState<Sphere>()
-    useEffect(() => {
-        let beforeGeometry: BufferGeometry | undefined = undefined
-        let afterGeometry: BufferGeometry | undefined = undefined
-        if (before) {
-            beforeGeometry = loadGeometry(before)
-            setBeforeGeometry(beforeGeometry)
-        }
-        if (after) {
-            afterGeometry = loadGeometry(after)
-            setAfterGeometry(afterGeometry)
-        }
-        if (beforeGeometry && afterGeometry) {
-            const boundingSphere = getCommonSphere(
-                beforeGeometry,
-                afterGeometry
-            )
-            setBoundingSphere(boundingSphere)
-        } else if (beforeGeometry && beforeGeometry.boundingSphere) {
-            setBoundingSphere(beforeGeometry.boundingSphere)
-        } else if (afterGeometry && afterGeometry.boundingSphere) {
-            setBoundingSphere(afterGeometry.boundingSphere)
-        }
-    }, [before, after])
+    const beforeGeometry = useGeometry(before)
+    const afterGeometry = useGeometry(after)
+    const boundingSphere = useMemo(
+        () =>
+            beforeGeometry && afterGeometry
+                ? getCommonSphere(beforeGeometry, afterGeometry)
+                : ((beforeGeometry || afterGeometry)?.boundingSphere ??
+                  undefined),
+        [beforeGeometry, afterGeometry]
+    )
+    if (beforeGeometry === null || afterGeometry === null)
+        return <ErrorMessage />
+    if ((before && !beforeGeometry) || (after && !afterGeometry))
+        return <Loading />
     return (
         <>
             {(beforeGeometry || afterGeometry) && (
