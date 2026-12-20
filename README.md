@@ -17,7 +17,7 @@ Open **Zoo Diff Viewer** from Chrome’s Extensions menu. Save each token separa
 - **GitHub** — Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for the repositories you want to review. Give it read access to [Contents](https://docs.github.com/en/rest/repos/contents#get-repository-content) and [Pull requests](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files).
 - **Zoo** — Create an API token in [Zoo Developer Settings](https://zoo.dev/account/developer).
 
-Chrome stores the tokens in the extension’s local storage. When a preview loads, the extension downloads the model from GitHub. It reads OBJ files locally and sends other supported models to the Zoo API for conversion. This also applies to private repositories. Only enable access for models you can share with Zoo.
+Chrome stores the tokens in the extension’s local storage. When a preview loads, the extension downloads the model from GitHub. It reads OBJ files locally and sends other supported models to the Zoo API for conversion or comparison. This also applies to private repositories. Only enable access for models you can share with Zoo.
 
 ## Compare models
 
@@ -31,11 +31,13 @@ Compare the previous revision on the left with the new revision on the right. Ro
 
 ### Combined (experimental)
 
-Select **Combined** to see both revisions in one view. Toggle **Additions**, **Deletions**, and **Unchanged** to isolate changes.
+Select **Combined** to see both revisions in one view. For modified STEP files, toggle **Old** (red), **Unchanged** (gray), and **New** (green) to isolate surface patches. These show where the model boundary changed. They do not measure added or removed volume.
+
+Both views use one Zoo comparison when the revisions have matching units and the multipart request fits within 25 MB. Switching views or toggling groups makes no additional requests.
 
 ![Combined view highlighting added and removed geometry](public/diff-viewer-combined.jpg)
 
-Combined compares meshes in a background worker. Complex models can time out or show artifacts. Switch back to **2-up** to cancel the comparison. For assemblies, the preview may show only the first mesh. Check the complete model in your CAD tool.
+For other formats or when comparison is unsupported, Combined compares meshes in a background worker. Toggle **Additions**, **Deletions**, and **Unchanged** to isolate changes. Complex models can time out or show artifacts. Switch back to **2-up** to cancel the comparison. For assemblies, the preview may show only the first mesh. Check the complete model in your CAD tool.
 
 The extension recognizes `.step`, `.stp`, `.obj`, `.stl`, `.sldprt`, `.fbx`, `.gltf`, and `.ply`.
 

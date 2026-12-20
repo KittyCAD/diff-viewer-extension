@@ -46,7 +46,11 @@ export function calculateFovFactor(fov: number, canvasHeight: number): number {
 export function Camera({ boundingSphere }: { boundingSphere?: Sphere }) {
     return (
         <>
-            <OrthographicCamera makeDefault>
+            {/* BaseModel places the camera 15 radii from the model. */}
+            <OrthographicCamera
+                makeDefault
+                far={Math.max(2000, (boundingSphere?.radius ?? 0) * 20)}
+            >
                 <CameraLighting boundingSphere={boundingSphere} />
             </OrthographicCamera>
         </>
