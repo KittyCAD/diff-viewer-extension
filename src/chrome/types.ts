@@ -16,6 +16,7 @@ export type Commit = components['schemas']['commit']
 // chrome extension
 
 export type FileDiff = {
+    comparison?: string
     before?: string
     after?: string
 }

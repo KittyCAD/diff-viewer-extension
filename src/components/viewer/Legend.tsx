@@ -1,4 +1,4 @@
-import { DotFillIcon } from '@primer/octicons-react'
+import { CircleIcon, DotFillIcon } from '@primer/octicons-react'
 import { Box, Label, Text } from '@primer/react'
 import { PropsWithChildren } from 'react'
 
@@ -18,6 +18,9 @@ export function LegendLabel({
     return (
         <Box py={1}>
             <Label
+                as="button"
+                type="button"
+                aria-pressed={enabled}
                 onClick={() => onChange && onChange(!enabled)}
                 sx={{
                     border: 'none',
@@ -28,7 +31,7 @@ export function LegendLabel({
                     cursor: 'pointer',
                 }}
             >
-                <DotFillIcon size={16} />
+                {enabled ? <DotFillIcon size={16} /> : <CircleIcon size={16} />}
                 <Text color="fg.default">{text}</Text>
             </Label>
         </Box>

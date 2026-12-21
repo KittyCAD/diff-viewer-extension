@@ -51,7 +51,6 @@ export async function downloadFile(
     }
 
     // Then actually use the download_url (that supports LFS files and has a token) to write the file
-    console.log(`Downloading ${contentFile.download_url}...`)
     const response = await fetch(contentFile.download_url)
     if (!response.ok) throw response
     return await response.blob()
@@ -121,15 +120,33 @@ export async function getFileDiff(
     }
 
     if (status === 'modified') {
-        const beforeBlob = await downloadFile(
-            github,
-            owner,
-            repo,
-            parentSha,
-            filename
-        )
+        const [beforeBlob, afterBlob] = await Promise.all([
+            downloadFile(github, owner, repo, parentSha, filename),
+            downloadFile(github, owner, repo, sha, filename),
+        ])
+        if (
+            extensionToSrcFormat[extension] === 'step' &&
+            beforeBlob.size + afterBlob.size < 25_000_000
+        ) {
+            const body = new FormData()
+            body.append('old', beforeBlob, 'old.step')
+            body.append('new', afterBlob, 'new.step')
+            const response = await fetch(
+                'https://api.kittycad.io/file/comparison',
+                {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${kittycad.token}` },
+                    body,
+                }
+            )
+            if (response.ok) {
+                const glb = await response.arrayBuffer()
+                return { comparison: Buffer.from(glb).toString('base64') }
+            }
+            // Keep independent conversions for unsupported pairs, older APIs and oversized multipart bodies.
+            if (![400, 404, 413].includes(response.status)) throw response
+        }
         const before = await convert(kittycad, beforeBlob, extension)
-        const afterBlob = await downloadFile(github, owner, repo, sha, filename)
         const after = await convert(kittycad, afterBlob, extension)
         return { before, after }
     }

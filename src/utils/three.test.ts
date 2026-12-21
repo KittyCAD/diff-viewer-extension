@@ -1,6 +1,8 @@
 import 'jest-canvas-mock'
-import { BoxGeometry } from 'three'
-import { getCommonSphere, loadGeometry } from './three'
+import { describe, expect, it } from 'vitest'
+import { GLTFExporter } from 'three-stdlib'
+import { BoxGeometry, Group, Mesh } from 'three'
+import { getCommonSphere, loadComparison, loadGeometry } from './three'
 
 describe('Function loadGeometry', () => {
     it('loads a three geometry from a 10x10mm box', () => {
@@ -53,6 +55,31 @@ f 6//12 8//12 3//12
     it('fails with an empty or invalid input', () => {
         expect(loadGeometry('invalid')).toBeUndefined()
     })
+})
+
+it('builds both STEP revisions from named groups, including an empty New group', async () => {
+    const old = new Group()
+    old.name = 'Old'
+    old.position.x = 0.01
+    old.add(new Mesh(new BoxGeometry(0.002, 0.002, 0.002)))
+    const shared = new Group()
+    shared.name = 'Unchanged'
+    shared.add(new Mesh(new BoxGeometry(0.002, 0.002, 0.002)))
+    const added = new Group()
+    added.name = 'New'
+    const scene = new Group().add(added, old, shared)
+    shared.position.set(0, 0.002, -0.003)
+    const data = await new GLTFExporter().parseAsync(scene.children, {
+        binary: true,
+    })
+    const { beforeGeometry, afterGeometry, parts } = await loadComparison(
+        Buffer.from(data as ArrayBuffer).toString('base64')
+    )
+    expect(parts.map(part => part.length)).toEqual([108, 0, 108])
+    beforeGeometry.computeBoundingBox()
+    afterGeometry.computeBoundingBox()
+    expect(beforeGeometry.boundingBox!.max.x).toBeCloseTo(11)
+    expect(afterGeometry.boundingBox!.max.toArray()).toEqual([1, 4, 3])
 })
 
 describe('Function getCommonSphere', () => {

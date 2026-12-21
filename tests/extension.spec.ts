@@ -114,7 +114,7 @@ test('pull request diff with a modified .step file', async ({
 
     const step = page.locator('.js-file[data-file-type=".step"]')
     const obj = page.locator('.js-file[data-file-type=".obj"]')
-    // Start both comparisons together, then cancel and restart only STEP.
+    // Switching STEP views must leave the OBJ comparison running.
     const combined = step.or(obj).locator('.kittycad-combined-button')
     await expect(combined).toHaveCount(2)
     await combined.evaluateAll(buttons => {
@@ -123,6 +123,14 @@ test('pull request diff with a modified .step file', async ({
     await step.getByText('2-up', { exact: true }).click()
     await expect(step.locator('canvas')).toHaveCount(2)
     await enableCombined(page, element)
+    const layers = step.locator('.kittycad-diff-preview button[aria-pressed]')
+    await expect(layers).toHaveCount(3)
+    for (const layer of await layers.all()) {
+        await expect(layer).toHaveAttribute('aria-pressed', 'true')
+        await layer.click()
+        await expect(layer).toHaveAttribute('aria-pressed', 'false')
+        await layer.click()
+    }
     await expect(obj.getByText('Unchanged')).toBeVisible()
     await step.getByText('2-up', { exact: true }).click()
     await expect(step.locator('canvas')).toHaveCount(2)
