@@ -64,7 +64,6 @@ Load the `build` directory as an unpacked extension. Use `yarn start` for develo
 
 2. Commit the changes to `package.json` and `manifest.json` in a pull request. Confirm both versions match, wait for CI, and merge the PR.
 3. Create and publish a GitHub release with both the tag and release title set to `vx.y.z`. Target the merged version bump commit.
-4. Check that the [release workflow](.github/workflows/ci.yml) built and tested the extension and attached the ZIP to the GitHub release.
-5. The workflow still targets the old listing. Submit the ZIP manually through the [developer dashboard](https://chrome.google.com/webstore/devconsole) and verify the version on the [current store listing][store] before announcing availability.
+4. Check that the [release workflow](.github/workflows/ci.yml) built and tested the extension, attached the ZIP to the GitHub release, and submitted it to the Chrome Web Store. Verify the version on the [store listing][store] before announcing availability.
 
 [store]: https://chromewebstore.google.com/detail/zoo-diff-viewer/fcpnjngbbmebhdnjjdamccmllkocabgb
