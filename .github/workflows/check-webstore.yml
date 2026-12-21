@@ -1,34 +1,27 @@
-name: Check Chrome Web Store access
+name: Check Web Store federation
 on:
-  push:
-    branches: [codex/check-webstore-auth]
-permissions: {}
+    push:
+        branches: [codex/check-webstore-auth]
+permissions:
+    id-token: write
 jobs:
-  status:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Verify OAuth refresh and read listing status
-        env:
-          CLIENT_ID: ${{ secrets.CHROME_WEBSTORE_CLIENT_ID }}
-          CLIENT_SECRET: ${{ secrets.CHROME_WEBSTORE_CLIENT_SECRET }}
-          REFRESH_TOKEN: ${{ secrets.CHROME_WEBSTORE_REFRESH_TOKEN }}
-        shell: python
-        run: |
-          import json, os, urllib.request, urllib.parse, urllib.error
-          form = {k.lower(): os.environ[k] for k in ('CLIENT_ID','CLIENT_SECRET','REFRESH_TOKEN')}
-          if not all(form.values()):
-              raise SystemExit('Missing credential')
-          form['grant_type'] = 'refresh_token'
-          try:
-              with urllib.request.urlopen('https://oauth2.googleapis.com/token', urllib.parse.urlencode(form).encode(), timeout=20) as response:
-                  token = json.load(response)
-          except urllib.error.HTTPError as err:
-              reason = json.load(err).get('error')
-              raise SystemExit(reason if reason in ('invalid_grant','invalid_client','unauthorized_client','invalid_request','invalid_scope','deleted_client') else 'Token refresh failed')
-          if 'https://www.googleapis.com/auth/chromewebstore' not in token.get('scope', '').split():
-              raise SystemExit('No confirmed publishing scope')
-          url = 'https://chromewebstore.googleapis.com/v2/publishers/939f8eaa-580b-4f7b-a60d-1ddad3697393/items/fcpnjngbbmebhdnjjdamccmllkocabgb:fetchStatus'
-          req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + token['access_token']})
-          with urllib.request.urlopen(req, timeout=20) as response:
-              assert json.load(response).get('publishedItemRevisionStatus')
-          print('Web Store publishing scope and published item verified')
+    status:
+        runs-on: ubuntu-22.04
+        steps:
+            - name: Authenticate to the Chrome Web Store
+              id: auth
+              uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+              with:
+                  workload_identity_provider: projects/801552675230/locations/global/workloadIdentityPools/github-releases/providers/github
+                  service_account: chrome-publisher@zoo-diff-viewer-publishing.iam.gserviceaccount.com
+                  token_format: access_token
+                  access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+                  create_credentials_file: false
+            - name: Read published revision
+              env:
+                  TOKEN: ${{ steps.auth.outputs.access_token }}
+              run: |
+                  curl -fsS -H "Authorization: Bearer $TOKEN" \
+                    https://chromewebstore.googleapis.com/v2/publishers/939f8eaa-580b-4f7b-a60d-1ddad3697393/items/fcpnjngbbmebhdnjjdamccmllkocabgb:fetchStatus |
+                    jq -e '.publishedItemRevisionStatus | select(. != null) | {state,distributionChannels}'
+              shell: bash
