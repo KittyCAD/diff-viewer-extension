@@ -74,5 +74,5 @@ jobs:
                   client_id: ${{ secrets.CHROME_WEBSTORE_CLIENT_ID }}
                   client_secret: ${{ secrets.CHROME_WEBSTORE_CLIENT_SECRET }}
                   refresh_token: ${{ secrets.CHROME_WEBSTORE_REFRESH_TOKEN }}
-                  extension_id: gccpihmphokfjpohkmkbimnhhnlpmegp
+                  extension_id: fcpnjngbbmebhdnjjdamccmllkocabgb
                   zip_file: ${{ env.RELEASE_ZIP }}

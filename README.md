@@ -4,6 +4,10 @@ Review CAD changes directly on GitHub. Open a model in a repository, inspect a c
 
 ## Install in Chrome
 
+Open [Zoo Diff Viewer on the Chrome Web Store][store] and select **Add to Chrome**.
+
+### Manual installation from a ZIP
+
 1. Open [GitHub Releases](https://github.com/KittyCAD/diff-viewer-extension/releases/latest) and download the `zoo-diff-viewer-extension_*.zip` asset. The source archives do not contain a built extension.
 2. Extract the ZIP to a folder you can keep on your computer.
 3. Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the folder containing `manifest.json`.
@@ -60,4 +64,6 @@ Load the `build` directory as an unpacked extension. Use `yarn start` for develo
 
 2. Commit the changes to `package.json` and `manifest.json` in a pull request. Confirm both versions match, wait for CI, and merge the PR.
 3. Create and publish a GitHub release with both the tag and release title set to `vx.y.z`. Target the merged version bump commit.
-4. Check the [release workflow](.github/workflows/ci.yml). It builds and tests the extension, attaches the ZIP to the GitHub release, and submits it to the [Chrome Web Store](https://chromewebstore.google.com/detail/kittycad-diff-viewer/gccpihmphokfjpohkmkbimnhhnlpmegp). Verify the store listing separately before announcing availability.
+4. Check that the [release workflow](.github/workflows/ci.yml) built and tested the extension, attached the ZIP to the GitHub release, and submitted it to the Chrome Web Store. Verify the version on the [store listing][store] before announcing availability.
+
+[store]: https://chromewebstore.google.com/detail/zoo-diff-viewer/fcpnjngbbmebhdnjjdamccmllkocabgb
